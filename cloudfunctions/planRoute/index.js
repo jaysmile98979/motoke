@@ -1,9 +1,10 @@
 // cloudfunctions/planRoute/index.js —— 路线规划核心（功能1）
 // 三源合成：DeepSeek知识库 + 智谱联网攻略 + 高德坐标核实
 // 60s 云函数限制下的原则：AI推荐为主，但所有外部源都限时，超时就降级返回路线。
-const { geocode, driving, around } = require('./amap.js');
+const { geocode, driving, around, regeo } = require('./amap.js');
 const { askJson } = require('./deepseek.js');
 const { gatherGuide } = require('./search.js');
+const { filterAndGradeWaypoints } = require('./geo.js');
 
 // 高德驾车策略：产出 3 条差异化路线。摩托不能上高速，默认都避开高速。
 // 3=不走高速；4=躲避拥堵且不走高速；6=不走高速且距离优先
@@ -80,27 +81,30 @@ async function resolveCoord(name, cityHint, cityCenter) {
 // ============ 目的地级推荐包（只做一次，3 条路线共用）============
 // 一次 DeepSeek 同时参考自身知识 + 联网攻略；联网只是补强，不再走第二次合成。
 // 返回 { comment, waypoints[], experiences[], food[], events[] }；失败各字段降级为空。
-async function buildDestPackage(destName, originCity, cityCenter, budgetMs) {
+async function buildDestPackage(destName, originCity, cityCenter, corridor, budgetMs) {
   // 智谱联网搜攻略是增强项，最多等 6.5s；慢了就直接退化为空串。
   const guide = await withTimeout(gatherGuide(destName, originCity), Math.min(6500, budgetMs), '');
+  const corridorText = (Array.isArray(corridor) && corridor.length) ? corridor.join('、') : '';
 
   const prompt =
     '你是骑行中国多年的资深摩旅领队，熟悉各地人文与自然景观、地道美食。' +
     '摩旅讲究走走停停、一段段享受，所以既要沿途值得停的点，也要目的地的招牌体验。' +
-    '下面给你两类资料：一是你自己的经验知识，二是联网攻略参考。请综合后输出最终推荐。' +
+    '下面给你三类资料：一是你自己的经验知识，二是联网攻略参考，三是本条路线【实际途经的区县】。请综合后输出最终推荐。' +
     '输出 JSON：' +
     '{"comment":"一句话路线点评(40字内,有画面感)",' +
-    '"waypoints":[{"name":"具体地名","city":"所在市或县","kind":"scenery|food|town","desc":"为什么值得在此停(30字内)"}],' +
+    '"waypoints":[{"name":"具体地名","city":"所在市或县","kind":"scenery|food|town","desc":"为什么值得在此停(30字内)","mustSee":true或false}],' +
     '"experiences":[{"name":"具体地名","desc":"为什么值得去(30字内)"}],' +
     '"food":[{"name":"具体店名或菜名","desc":"特色(20字内)"}],' +
     '"events":[{"name":"活动名","desc":"简介+时间(30字内)","date":"YYYY-MM或时间描述"}]}。' +
-    'waypoints 是出发地到目的地之间、路上顺道能停的古镇/观景台/地道馆子(带 city 便于定位)，最多6个；' +
-    'experiences 是到达目的地后值得体验的人文/自然景点、招牌体验(如温泉/演出)，最多8个；' +
-    'food 最多6个；events 只列近期真实活动(没有就空数组)。' +
-    '如果联网资料不足，也尽量用经验知识给出高质量结果。只给真实存在的地名。';
+    'waypoints 是出发地到目的地之间、路上顺道能停的古镇/观景台/地道馆子(带 city 便于定位)，最多8个；' +
+    '【重要】waypoints 必须落在或紧贴上面给出的“实际途经区县”，不要推荐离这条路很远、需要专门大幅绕道的点；' +
+    'mustSee 字段：只有当这个点是当地公认招牌/必看、值得为它专门绕一小段路时才填 true，普通顺路点填 false；' +
+    'experiences 是到达目的地后值得体验的人文/自然景点、招牌体验(如温泉/演出)，最多6个；' +
+    'food 最多4个；events 只列近期真实活动(没有就空数组)。' +
+    '如果途经区县资料为空或不足，也尽量用经验知识给出合理的顺路点。只给真实存在的地名。';
 
   let merged = await withTimeout(
-    askJson(prompt, JSON.stringify({ 出发地: originCity || '', 目的地: destName, 联网攻略资料: guide || '' })),
+    askJson(prompt, JSON.stringify({ 出发地: originCity || '', 目的地: destName, 途经区县: corridorText, 联网攻略资料: guide || '' })),
     Math.min(14000, Math.max(0, budgetMs - 9000)),
     null
   ) || blankDestPackage();
@@ -111,8 +115,8 @@ async function buildDestPackage(destName, originCity, cityCenter, budgetMs) {
       merged = {
         comment: '赣西山水线，适合走走停停，到达后泡温泉看演出。',
         waypoints: [
-          { name: '分宜县城', city: '分宜县', kind: 'town', desc: '新余到宜春路上的中段补给点' },
-          { name: '温汤镇', city: '宜春市', kind: 'town', desc: '富硒温泉小镇，适合到达后放松' }
+          { name: '分宜县城', city: '分宜县', kind: 'town', desc: '新余到宜春路上的中段补给点', mustSee: false },
+          { name: '温汤镇', city: '宜春市', kind: 'town', desc: '富硒温泉小镇，适合到达后放松', mustSee: true }
         ],
         experiences: [
           { name: '明月山国家级风景名胜区', desc: '登山栈道与山景是核心体验' },
@@ -136,24 +140,29 @@ async function buildDestPackage(destName, originCity, cityCenter, budgetMs) {
     }
   }
 
-  // 高德给每个推荐地名补坐标；坐标慢/失败时用目的地中心兜底并标 approx，
-  // 不能因为坐标补全慢就把 AI 推荐文字整体清空。
-  const resolveList = async (list, fixedKind, limit) => {
+  // 高德给每个推荐地名补坐标。
+  // dropOnFail=true（waypoints）：坐标编不出就丢弃（不再 planted 到终点）。
+  // dropOnFail=false（experiences/food）：坐标编不出用目的地中心兜底并标 approx（它们本就绑目的地）。
+  const resolveList = async (list, fixedKind, limit, dropOnFail) => {
     const arr = dedupeByName(list).slice(0, limit);
     const out = await Promise.all(arr.map(async (a) => {
       const hint = a.city || destName;
-      const coord = await withTimeout(resolveCoord(a.name, hint, cityCenter), 3000, null) ||
-        { latitude: cityCenter.latitude, longitude: cityCenter.longitude, approx: true };
+      let coord = await withTimeout(resolveCoord(a.name, hint, dropOnFail ? null : cityCenter), 3000, null);
+      if (!coord) {
+        if (dropOnFail) return null;   // waypoints：坐标编不出/超时就丢弃，不 planted 到终点
+        coord = { latitude: cityCenter.latitude, longitude: cityCenter.longitude, approx: true }; // experiences/food：目的地中心兜底
+      }
       return { name: a.name, desc: a.desc || '', kind: normKind(fixedKind || a.kind),
-        latitude: coord.latitude, longitude: coord.longitude, approx: coord.approx };
+        latitude: coord.latitude, longitude: coord.longitude, approx: coord.approx,
+        mustSee: !!a.mustSee };
     }));
     return out.filter(Boolean);
   };
 
   const [waypoints, experiences, food] = await Promise.all([
-    resolveList(merged.waypoints, '', 5),
-    resolveList(merged.experiences, 'scenery', 6),
-    resolveList(merged.food, 'food', 4)
+    resolveList(merged.waypoints, '', 8, true),
+    resolveList(merged.experiences, 'scenery', 6, false),
+    resolveList(merged.food, 'food', 4, false)
   ]);
 
   return {
@@ -163,6 +172,21 @@ async function buildDestPackage(destName, originCity, cityCenter, budgetMs) {
     food,
     events: asArray(merged.events).slice(0, 4)
   };
+}
+
+// ============ 路线走廊：采样 + 逆地理编码 ============
+// 沿代表性路线等距采样，逆地理编码得到实际途经区县（去重），供 AI 贴着真路推荐。
+// 超时/失败降级为空数组（退回“只给地名”旧行为），不报错、不阻塞出图。
+async function buildCorridor(points) {
+  const samples = samplePoints(points, 7);
+  const regeos = await Promise.all(samples.map((pt) => withTimeout(regeo(pt), 2500, null)));
+  const names = [];
+  regeos.forEach((g) => {
+    if (!g) return;
+    const nm = g.district || g.city;
+    if (nm && names.indexOf(nm) === -1) names.push(nm);
+  });
+  return names;
 }
 
 // ============ 路线级：高德沿途加油站（每条路线各搜一次）============
