@@ -5,5 +5,6 @@ module.exports = {
   AMAP_KEY: process.env.AMAP_KEY || '',
   DEEPSEEK_KEY: process.env.DEEPSEEK_KEY || process.env.DEEPSEK_KEY || '',
   DEEPSEEK_BASE: process.env.DEEPSEEK_BASE || 'https://api.deepseek.com',
-  DEEPSEEK_MODEL: process.env.DEEPSEEK_MODEL || 'deepseek-v4-pro'
+  DEEPSEEK_MODEL: process.env.DEEPSEEK_MODEL || 'deepseek-v4-flash',
+  DEEPSEEK_PRO_MODEL: process.env.DEEPSEEK_PRO_MODEL || 'deepseek-v4-pro'
 };

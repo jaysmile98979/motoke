@@ -7,7 +7,10 @@ module.exports = {
   // 兼容两种拼写：控制台里填的是 DEEPSEK_KEY（少一个 E）
   DEEPSEEK_KEY: process.env.DEEPSEEK_KEY || process.env.DEEPSEK_KEY || '',
   DEEPSEEK_BASE: process.env.DEEPSEEK_BASE || 'https://api.deepseek.com',
-  DEEPSEEK_MODEL: process.env.DEEPSEEK_MODEL || 'deepseek-v4-pro',
+  // 默认 flash：本项目 AI 场景重表达/常识/稳定 JSON，不需要深度推理，flash 更快更省更不易超时。
+  DEEPSEEK_MODEL: process.env.DEEPSEEK_MODEL || 'deepseek-v4-flash',
+  // 2.0「深度攻略模式」预留：需要时手动切 Pro，当前不调用。
+  DEEPSEEK_PRO_MODEL: process.env.DEEPSEEK_PRO_MODEL || 'deepseek-v4-pro',
   // 智谱 Web Search（联网搜攻略）。没配则联网源自动降级、不报错。
   ZHIPU_KEY: process.env.ZHIPU_KEY || ''
 };
