@@ -2,6 +2,25 @@
 const { callFunction } = require('../../utils/cloud.js');
 const app = getApp();
 
+// —— 推荐点详情前端本地缓存 ——
+// key 带版本段：以后 detail 结构变了就 bump DETAIL_VERSION，旧缓存自然不命中。
+const DETAIL_VERSION = 1;
+function spotCacheKey(kind, name) {
+  return 'spotDetail:v' + DETAIL_VERSION + ':' + (kind || 'scenery') + '_' + name;
+}
+function readSpotCache(kind, name) {
+  try {
+    const v = wx.getStorageSync(spotCacheKey(kind, name));
+    return v && v.detail ? v.detail : null;
+  } catch (e) { return null; }
+}
+function writeSpotCache(kind, name, detail) {
+  try { wx.setStorageSync(spotCacheKey(kind, name), { detail, ts: Date.now() }); }
+  catch (e) { /* 存满/异常忽略，下次重新生成 */ }
+}
+// 弹层封面 emoji（无真实图片，用类型区分）
+const DETAIL_EMOJI = { scenery: '🏔️', food: '🍜', town: '🏘️', gas: '⛽' };
+
 // 路线在地图上的配色
 const ROUTE_COLORS = ['#e94560', '#3a9e6e', '#3a7bd5'];
 
@@ -91,7 +110,13 @@ Page({
     routes: [],          // 全部候选路线
     activeRoute: 0,
     currentRoute: { aiComment: '', waypoints: [], experiences: [], events: [], stopCount: 0 },
-    focusedMarkerId: null  // 当前聚焦的地图点
+    focusedMarkerId: null,  // 当前聚焦的地图点
+    // —— 推荐点详情弹层 ——
+    detailVisible: false,
+    detailLoading: false,
+    detail: null,           // spotDetail 返回的 detail
+    detailTarget: null,     // 当前点 {name,kind,latitude,longitude} 供弹层内导航
+    detailEmoji: '🏔️'      // 封面 emoji（按类型）
   },
 
   onLoad(query) {
@@ -288,15 +313,62 @@ Page({
     wx.showToast({ title: '已收藏', icon: 'success' });
   },
 
-  // 点沿途站卡片：地图飞到该点（不导航，先看位置）
+  // 点沿途站卡片：地图飞到该点 + 打开种草详情弹层
   onFocusStop(e) {
     const s = this.data.currentRoute.waypoints[Number(e.currentTarget.dataset.index)];
-    this.focusOn(s);
+    this.openDetailFor(s);
   },
-  // 点体验点卡片：地图飞到该点
+  // 点体验点卡片：地图飞到该点 + 打开种草详情弹层
   onFocusExp(e) {
     const s = this.data.currentRoute.experiences[Number(e.currentTarget.dataset.index)];
+    this.openDetailFor(s);
+  },
+
+  // 打开某个推荐点的详情弹层：先飞地图，再查本地缓存，命中直接渲染，否则调 spotDetail
+  openDetailFor(s) {
+    if (!s || !s.name) return;
     this.focusOn(s);
+    const kind = s.type || 'scenery';
+    // 加油站是纯工具信息，不做种草详情，只飞地图
+    if (kind === 'gas') return;
+    const target = { name: s.name, kind, latitude: s.latitude, longitude: s.longitude };
+    const emoji = DETAIL_EMOJI[kind] || '🏔️';
+
+    const cached = readSpotCache(kind, s.name);
+    if (cached) {
+      this.setData({ detailVisible: true, detailLoading: false, detail: cached, detailTarget: target, detailEmoji: emoji });
+      return;
+    }
+    this.setData({ detailVisible: true, detailLoading: true, detail: null, detailTarget: target, detailEmoji: emoji });
+    callFunction('spotDetail', {
+      name: s.name, kind, desc: s.desc || '',
+      destName: this.destName, originName: this.originName
+    }).then((res) => {
+      const detail = res.detail;
+      writeSpotCache(kind, s.name, detail);
+      this.setData({ detailLoading: false, detail });
+    }).catch(() => {
+      // AI 失败/网络失败：降级，用原 desc 当介绍，仍可导航
+      this.setData({
+        detailLoading: false,
+        detail: {
+          title: s.name, slogan: '', highlights: [], stayTime: '', bestTime: '', tips: '',
+          intro: s.desc || '暂时没拿到更详细的介绍，可直接导航过去看看。'
+        }
+      });
+    });
+  },
+
+  // 关闭详情弹层
+  closeDetail() {
+    this.setData({ detailVisible: false });
+  },
+
+  // 弹层内「导航过去」
+  onNavDetail() {
+    const t = this.data.detailTarget;
+    if (!t || !t.latitude) return;
+    wx.openLocation({ latitude: t.latitude, longitude: t.longitude, name: t.name, scale: 14 });
   },
   // 把地图中心移到某停靠点，并显示其 marker 气泡
   focusOn(s) {
