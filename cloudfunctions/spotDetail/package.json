@@ -1,0 +1,7 @@
+{
+  "name": "spotDetail",
+  "version": "1.0.0",
+  "description": "推荐点种草详情：DeepSeek Flash 生成图文简介（零依赖）",
+  "main": "index.js",
+  "dependencies": {}
+}
