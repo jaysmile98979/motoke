@@ -246,7 +246,8 @@ Page({
     const waypointsView = waypoints.map((p, i) => ({
       no: i + 1, markerId: wpMarkerIds[i],
       name: p.name, desc: p.desc, type: p.type, typeLabel: typeLabel(p.type),
-      legText: p.legText, latitude: p.latitude, longitude: p.longitude
+      legText: p.legText, latitude: p.latitude, longitude: p.longitude,
+      detourKm: p.detourKm || 0
     }));
     // 视图用：目的地体验点（无序号，标注是否大致位置 + 对应 markerId）
     const experiencesView = experiences.map((p, i) => ({

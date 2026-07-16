@@ -407,3 +407,15 @@
   color: var(--text);
   margin: 0;
 }
+
+/* 沿途点绕行标注（仅"可绕"级别的点显示） */
+.stop-detour {
+  display: inline-block;
+  font-size: 20rpx;
+  color: #c76a17;
+  background: #fff7e6;
+  border-radius: 6rpx;
+  padding: 2rpx 10rpx;
+  margin-left: 8rpx;
+  vertical-align: middle;
+}
