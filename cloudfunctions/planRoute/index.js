@@ -211,9 +211,9 @@ exports.main = async (event) => {
     if (!dest || !dest.latitude) dest = await withTimeout(geocode(destName), 6000, null);
     if (!dest) return { ok: false, msg: '无法识别目的地：' + destName };
 
-    // 2. 多策略规划 + AI推荐包并行启动，尽量压在云函数 60s 内
     const originCity = event.originCity || event.originName || '';
-    const destPkgPromise = withTimeout(buildDestPackage(destName, originCity, dest, 30000), 32000, blankDestPackage());
+
+    // 2. 先算路线（多策略并行），走廊和 AI 推荐都要基于真实路线
     const planned = await Promise.all(STRATEGIES.map(async (s) => {
       const r = await withTimeout(driving(origin, dest, s.code), 7000, null);
       return (r && r.points.length) ? Object.assign(r, { title: s.title }) : null;
@@ -227,15 +227,19 @@ exports.main = async (event) => {
     });
     if (rawRoutes.length === 0) return { ok: false, msg: '未能规划出路线' };
 
-    // 3.【目的地级】AI 推荐包（限时）+【路线级】高德加油站（限时），并发
+    // 3. 路线走廊：代表性一条 polyline 采样逆地理编码，拿到实际途经区县
+    const corridor = await withTimeout(buildCorridor(rawRoutes[0].points), 6000, []);
+
+    // 4.【目的地级】AI 推荐包（喂真路走廊，限时）+【路线级】高德加油站（限时），并发
     const [destPkg, gasPerRoute] = await Promise.all([
-      destPkgPromise,
+      withTimeout(buildDestPackage(destName, originCity, dest, corridor, 30000), 32000, blankDestPackage()),
       withTimeout(Promise.all(rawRoutes.map((r) => withTimeout(gatherGasStations(r), 4000, []))), 5000, rawRoutes.map(() => []))
     ]);
 
-    // 4. 组装每条路线：沿途经过点(waypoint) + 目的地体验点(experience) 两类
+    // 5. 组装：每条路线用自己的 polyline 各自分级（onroute 收、detour 仅 mustSee 收并标绕行、toofar 剔除）
     const routes = rawRoutes.map((r, i) => {
-      const aiWaypoints = asArray(destPkg.waypoints).map((p) => Object.assign({ stopType: 'waypoint' }, p));
+      const graded = filterAndGradeWaypoints(destPkg.waypoints, r.points);
+      const aiWaypoints = graded.map((p) => Object.assign({ stopType: 'waypoint' }, p));
       const gas = asArray(gasPerRoute[i]).map((p) => Object.assign({ stopType: 'waypoint' }, p));
       const waypoints = aiWaypoints.concat(gas);
       const experiences = asArray(destPkg.experiences).concat(asArray(destPkg.food)).map((p) => Object.assign({ stopType: 'experience' }, p));
