@@ -4,6 +4,18 @@ const { AMAP_KEY } = require('./config.js');
 
 const BASE = 'https://restapi.amap.com/v3';
 
+// polyline 抽稀：高德返回的点密到几十米一个，长途(如跨省)会有几万个点，
+// 整条塞进云函数返回体会超 1MB 硬上限(errCode -501000)。等距抽稀到最多
+// maxPoints 个，保留首尾(起终点必须精确)，画在地图上 overview 视觉无差别。
+function downsamplePoints(points, maxPoints) {
+  if (!Array.isArray(points) || points.length <= maxPoints || maxPoints < 2) return points;
+  const out = [];
+  const step = (points.length - 1) / (maxPoints - 1);
+  for (let i = 0; i < maxPoints - 1; i++) out.push(points[Math.round(i * step)]);
+  out.push(points[points.length - 1]); // 终点精确
+  return out;
+}
+
 // 地理编码：地名 → 坐标
 async function geocode(address, city) {
   const url = `${BASE}/geocode/geo?key=${AMAP_KEY}&address=${encodeURIComponent(address)}` +
@@ -39,7 +51,8 @@ async function driving(origin, dest, strategy) {
     });
   });
   return {
-    points,
+    // 抽稀到最多 500 个点，避免长途 polyline 撑爆云函数 1MB 返回体上限
+    points: downsamplePoints(points, 500),
     distance: Number(path.distance),
     duration: Number(path.duration)
   };
@@ -69,4 +82,4 @@ async function around(loc, types, radius = 3000) {
   });
 }
 
-module.exports = { geocode, driving, around, AMAP_KEY };
+module.exports = { geocode, driving, around, downsamplePoints, AMAP_KEY };
