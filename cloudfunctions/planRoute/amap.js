@@ -51,8 +51,9 @@ async function driving(origin, dest, strategy) {
     });
   });
   return {
-    // 抽稀到最多 500 个点，避免长途 polyline 撑爆云函数 1MB 返回体上限
-    points: downsamplePoints(points, 500),
+    // 抽稀到最多 1000 个点，避免长途 polyline 撑爆云函数 1MB 返回体上限。
+    // 1000 点/条 × 3 条 ≈ 150KB，远低于 1MB；跨省超长途(如喀什)线条也更顺。
+    points: downsamplePoints(points, 1000),
     distance: Number(path.distance),
     duration: Number(path.duration)
   };
