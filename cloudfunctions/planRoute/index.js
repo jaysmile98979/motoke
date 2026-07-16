@@ -78,8 +78,9 @@ async function resolveCoord(name, cityHint, cityCenter) {
   return null;
 }
 
-// ============ 目的地级推荐包（只做一次，3 条路线共用）============
-// 一次 DeepSeek 同时参考自身知识 + 联网攻略；联网只是补强，不再走第二次合成。
+// ============ 目的地级推荐包（AI 只生成一次候选，各路线再各自分级）============
+// 一次 DeepSeek 同时参考自身知识 + 联网攻略 + 路线走廊；联网/走廊只是补强。
+// 候选 waypoints 交由 exports.main 按每条路线的 polyline 各自 filterAndGradeWaypoints。
 // 返回 { comment, waypoints[], experiences[], food[], events[] }；失败各字段降级为空。
 async function buildDestPackage(destName, originCity, cityCenter, corridor, budgetMs) {
   // 智谱联网搜攻略是增强项，最多等 6.5s；慢了就直接退化为空串。
