@@ -1,0 +1,7 @@
+{
+  "name": "planRoute",
+  "version": "1.0.0",
+  "description": "路线规划云函数：高德路径 + 沿途POI + DeepSeek精选",
+  "main": "index.js",
+  "dependencies": {}
+}

@@ -1,0 +1,17 @@
+/* pages/favorites/favorites.wxss */
+.fav-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.fav-main {
+  flex: 1;
+}
+.fav-main .subtitle {
+  margin-top: 8rpx;
+}
+.fav-del {
+  color: var(--primary);
+  font-size: 26rpx;
+  padding: 12rpx 20rpx;
+}

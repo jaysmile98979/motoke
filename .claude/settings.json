@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(./node.exe cli.js auto-preview --project \"d:/yingyongkaifa/motorcycle-touring\" --port 10754)"
+    ]
+  }
+}

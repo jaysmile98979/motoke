@@ -1,0 +1,44 @@
+<!-- pages/recommend/recommend.wxml —— 发现页：天气 + 位置智能推荐（功能2） -->
+<view class="container">
+
+  <!-- 天气卡片 -->
+  <view class="weather-card" wx:if="{{weather}}">
+    <view class="weather-main">
+      <view class="weather-temp">{{weather.temp}}°</view>
+      <view class="weather-info">
+        <view class="weather-city">{{cityName || '当前位置'}}</view>
+        <view class="weather-desc">{{weather.text}} · {{weather.windDir}}{{weather.windScale}}级</view>
+      </view>
+    </view>
+    <view class="weather-tip">{{ridingTip}}</view>
+  </view>
+
+  <view class="section-title">
+    <text class="title">为你推荐的骑行去处</text>
+    <text class="subtitle" bindtap="onRefresh">换一批</text>
+  </view>
+
+  <!-- 加载中 -->
+  <view class="loading-wrap" wx:if="{{loading}}">
+    <text>正在结合天气为你挑选路线…</text>
+  </view>
+
+  <!-- 推荐列表 -->
+  <block wx:if="{{!loading}}">
+    <view class="rec-card" wx:for="{{recommends}}" wx:key="name" bindtap="onPickDest" data-index="{{index}}">
+      <view class="rec-head">
+        <text class="rec-name">{{item.name}}</text>
+        <text class="tag">{{item.type}}</text>
+      </view>
+      <view class="rec-reason">{{item.reason}}</view>
+      <view class="rec-meta">
+        <text class="subtitle">约 {{item.distance}} · {{item.duration}}</text>
+      </view>
+    </view>
+  </block>
+
+  <view class="empty-wrap" wx:if="{{!loading && recommends.length === 0}}">
+    <text>暂时没拿到推荐，下拉刷新或点「换一批」重试</text>
+  </view>
+
+</view>

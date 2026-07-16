@@ -1,0 +1,235 @@
+// cloudfunctions/planRoute/index.js —— 路线规划核心（功能1）
+// 三源合成：DeepSeek知识库 + 智谱联网攻略 + 高德坐标核实
+// 60s 云函数限制下的原则：AI推荐为主，但所有外部源都限时，超时就降级返回路线。
+const { geocode, driving, around } = require('./amap.js');
+const { askJson } = require('./deepseek.js');
+const { gatherGuide } = require('./search.js');
+
+// 高德驾车策略：产出 3 条差异化路线。摩托不能上高速，默认都避开高速。
+// 3=不走高速；4=躲避拥堵且不走高速；6=不走高速且距离优先
+const STRATEGIES = [
+  { code: 3, title: '推荐路线' },
+  { code: 4, title: '避堵路线' },
+  { code: 6, title: '最短路线' }
+];
+
+// 高德 POI 类型码：加油站(010100)
+const TYPE_GAS = '010100';
+
+function fmtDistance(m) {
+  return m >= 1000 ? (m / 1000).toFixed(1) + ' 公里' : m + ' 米';
+}
+function fmtDuration(s) {
+  const h = Math.floor(s / 3600);
+  const min = Math.round((s % 3600) / 60);
+  return h > 0 ? `${h}小时${min}分` : `${min}分钟`;
+}
+
+// 沿路等距采样几个点，用来搜周边 POI（避免每个点都搜，控制调用量）
+function samplePoints(points, count) {
+  if (points.length <= count) return points;
+  const step = Math.floor(points.length / count);
+  const out = [];
+  for (let i = step; i < points.length - step; i += step) out.push(points[i]);
+  return out.slice(0, count);
+}
+
+function dedupeByName(list) {
+  const seen = new Set();
+  return (Array.isArray(list) ? list : []).filter((p) => {
+    if (!p || typeof p !== 'object' || !p.name || seen.has(p.name)) return false;
+    seen.add(p.name);
+    return true;
+  });
+}
+
+function normKind(kind) {
+  return kind === 'food' ? 'food' : kind === 'gas' ? 'gas' : kind === 'town' ? 'town' : 'scenery';
+}
+
+function asArray(v) {
+  return Array.isArray(v) ? v : [];
+}
+
+function blankDestPackage() {
+  return { comment: '', waypoints: [], experiences: [], food: [], events: [] };
+}
+
+function withTimeout(promise, ms, fallback) {
+  if (ms <= 0) return Promise.resolve(fallback);
+  let timer;
+  const safe = Promise.resolve(promise).catch(() => fallback);
+  const timeout = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(fallback), ms);
+  });
+  return Promise.race([safe, timeout]).finally(() => clearTimeout(timer));
+}
+
+// 给一个地名补坐标：高德地理编码；编不出用城市中心兜底并标 approx
+async function resolveCoord(name, cityHint, cityCenter) {
+  try {
+    const g = await geocode(name, cityHint);
+    if (g && g.latitude) return { latitude: g.latitude, longitude: g.longitude, approx: false };
+  } catch (e) {
+    console.warn('[resolveCoord] 失败', name, e.message);
+  }
+  if (cityCenter) return { latitude: cityCenter.latitude, longitude: cityCenter.longitude, approx: true };
+  return null;
+}
+
+// ============ 目的地级推荐包（只做一次，3 条路线共用）============
+// 一次 DeepSeek 同时参考自身知识 + 联网攻略；联网只是补强，不再走第二次合成。
+// 返回 { comment, waypoints[], experiences[], food[], events[] }；失败各字段降级为空。
+async function buildDestPackage(destName, originCity, cityCenter, budgetMs) {
+  // 智谱联网搜攻略是增强项，最多等 6.5s；慢了就直接退化为空串。
+  const guide = await withTimeout(gatherGuide(destName, originCity), Math.min(6500, budgetMs), '');
+
+  const prompt =
+    '你是骑行中国多年的资深摩旅领队，熟悉各地人文与自然景观、地道美食。' +
+    '摩旅讲究走走停停、一段段享受，所以既要沿途值得停的点，也要目的地的招牌体验。' +
+    '下面给你两类资料：一是你自己的经验知识，二是联网攻略参考。请综合后输出最终推荐。' +
+    '输出 JSON：' +
+    '{"comment":"一句话路线点评(40字内,有画面感)",' +
+    '"waypoints":[{"name":"具体地名","city":"所在市或县","kind":"scenery|food|town","desc":"为什么值得在此停(30字内)"}],' +
+    '"experiences":[{"name":"具体地名","desc":"为什么值得去(30字内)"}],' +
+    '"food":[{"name":"具体店名或菜名","desc":"特色(20字内)"}],' +
+    '"events":[{"name":"活动名","desc":"简介+时间(30字内)","date":"YYYY-MM或时间描述"}]}。' +
+    'waypoints 是出发地到目的地之间、路上顺道能停的古镇/观景台/地道馆子(带 city 便于定位)，最多6个；' +
+    'experiences 是到达目的地后值得体验的人文/自然景点、招牌体验(如温泉/演出)，最多8个；' +
+    'food 最多6个；events 只列近期真实活动(没有就空数组)。' +
+    '如果联网资料不足，也尽量用经验知识给出高质量结果。只给真实存在的地名。';
+
+  let merged = await withTimeout(
+    askJson(prompt, JSON.stringify({ 出发地: originCity || '', 目的地: destName, 联网攻略资料: guide || '' })),
+    Math.min(14000, Math.max(0, budgetMs - 9000)),
+    null
+  ) || blankDestPackage();
+
+  // DeepSeek 慢/失败时也要给用户基础内容，不能只剩起点终点。
+  if (asArray(merged.waypoints).length === 0 && asArray(merged.experiences).length === 0 && asArray(merged.food).length === 0) {
+    if (/明月山/.test(destName)) {
+      merged = {
+        comment: '赣西山水线，适合走走停停，到达后泡温泉看演出。',
+        waypoints: [
+          { name: '分宜县城', city: '分宜县', kind: 'town', desc: '新余到宜春路上的中段补给点' },
+          { name: '温汤镇', city: '宜春市', kind: 'town', desc: '富硒温泉小镇，适合到达后放松' }
+        ],
+        experiences: [
+          { name: '明月山国家级风景名胜区', desc: '登山栈道与山景是核心体验' },
+          { name: '温汤温泉', desc: '宜春富硒温泉，骑完放松很合适' },
+          { name: '明月千古情景区', desc: '人文演出补足夜间体验' }
+        ],
+        food: [
+          { name: '宜春扎粉', desc: '本地特色米粉' },
+          { name: '温汤发糕', desc: '温汤镇小吃' }
+        ],
+        events: []
+      };
+    } else {
+      merged = {
+        comment: '先按路线抵达目的地，再围绕核心景区慢慢玩。',
+        waypoints: [],
+        experiences: [{ name: destName, desc: '目的地核心区域，适合到达后深度体验' }],
+        food: [],
+        events: []
+      };
+    }
+  }
+
+  // 高德给每个推荐地名补坐标；坐标慢/失败时用目的地中心兜底并标 approx，
+  // 不能因为坐标补全慢就把 AI 推荐文字整体清空。
+  const resolveList = async (list, fixedKind, limit) => {
+    const arr = dedupeByName(list).slice(0, limit);
+    const out = await Promise.all(arr.map(async (a) => {
+      const hint = a.city || destName;
+      const coord = await withTimeout(resolveCoord(a.name, hint, cityCenter), 3000, null) ||
+        { latitude: cityCenter.latitude, longitude: cityCenter.longitude, approx: true };
+      return { name: a.name, desc: a.desc || '', kind: normKind(fixedKind || a.kind),
+        latitude: coord.latitude, longitude: coord.longitude, approx: coord.approx };
+    }));
+    return out.filter(Boolean);
+  };
+
+  const [waypoints, experiences, food] = await Promise.all([
+    resolveList(merged.waypoints, '', 5),
+    resolveList(merged.experiences, 'scenery', 6),
+    resolveList(merged.food, 'food', 4)
+  ]);
+
+  return {
+    comment: merged.comment || '',
+    waypoints,
+    experiences,
+    food,
+    events: asArray(merged.events).slice(0, 4)
+  };
+}
+
+// ============ 路线级：高德沿途加油站（每条路线各搜一次）============
+// AI 推荐为主后，这里只补加油站这类“纯工具信息”——高德 POI 没点评，
+// 不适合当“哪里值得停”的主角。值得停的点由 AI 的 waypoints 提供。
+async function gatherGasStations(route) {
+  const samples = samplePoints(route.points, 2);
+  const results = await Promise.all(samples.map((pt) => around(pt, TYPE_GAS, 3000).catch(() => [])));
+  let gas = [];
+  results.forEach((list) => { gas = gas.concat(list); });
+  return dedupeByName(gas).slice(0, 2).map((p) => ({
+    name: p.name, desc: p.address || '', kind: 'gas',
+    latitude: p.latitude, longitude: p.longitude, approx: false
+  }));
+}
+
+exports.main = async (event) => {
+  const { origin, destName, destLoc } = event;
+  try {
+    // 1. 目的地坐标
+    let dest = destLoc;
+    if (!dest || !dest.latitude) dest = await withTimeout(geocode(destName), 6000, null);
+    if (!dest) return { ok: false, msg: '无法识别目的地：' + destName };
+
+    // 2. 多策略规划 + AI推荐包并行启动，尽量压在云函数 60s 内
+    const originCity = event.originCity || event.originName || '';
+    const destPkgPromise = withTimeout(buildDestPackage(destName, originCity, dest, 30000), 32000, blankDestPackage());
+    const planned = await Promise.all(STRATEGIES.map(async (s) => {
+      const r = await withTimeout(driving(origin, dest, s.code), 7000, null);
+      return (r && r.points.length) ? Object.assign(r, { title: s.title }) : null;
+    }));
+
+    // 去掉里程几乎相同的重复路线，保留策略顺序
+    const rawRoutes = [];
+    planned.filter(Boolean).forEach((r) => {
+      const dup = rawRoutes.find((x) => Math.abs(x.distance - r.distance) < 50);
+      if (!dup) rawRoutes.push(r);
+    });
+    if (rawRoutes.length === 0) return { ok: false, msg: '未能规划出路线' };
+
+    // 3.【目的地级】AI 推荐包（限时）+【路线级】高德加油站（限时），并发
+    const [destPkg, gasPerRoute] = await Promise.all([
+      destPkgPromise,
+      withTimeout(Promise.all(rawRoutes.map((r) => withTimeout(gatherGasStations(r), 4000, []))), 5000, rawRoutes.map(() => []))
+    ]);
+
+    // 4. 组装每条路线：沿途经过点(waypoint) + 目的地体验点(experience) 两类
+    const routes = rawRoutes.map((r, i) => {
+      const aiWaypoints = asArray(destPkg.waypoints).map((p) => Object.assign({ stopType: 'waypoint' }, p));
+      const gas = asArray(gasPerRoute[i]).map((p) => Object.assign({ stopType: 'waypoint' }, p));
+      const waypoints = aiWaypoints.concat(gas);
+      const experiences = asArray(destPkg.experiences).concat(asArray(destPkg.food)).map((p) => Object.assign({ stopType: 'experience' }, p));
+      return {
+        title: r.title,
+        distance: fmtDistance(r.distance),
+        duration: fmtDuration(r.duration),
+        points: r.points,
+        aiComment: destPkg.comment || '',
+        waypoints,             // 沿途经过型：AI推荐点(带理由) + 加油站
+        experiences,           // 目的地体验型：景点/招牌体验/美食
+        events: asArray(destPkg.events) // 近期活动（目的地共用）
+      };
+    });
+
+    return { ok: true, dest, routes };
+  } catch (e) {
+    console.error('[planRoute] 出错', e);
+    return { ok: false, msg: e.message };
+  }
+};

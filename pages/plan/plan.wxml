@@ -1,0 +1,30 @@
+<!-- pages/plan/plan.wxml —— 规划页：输入目的地（功能1入口） -->
+<view class="container">
+
+  <view class="search-card">
+    <view class="field" bindtap="onChooseOrigin">
+      <text class="field-label">出发地</text>
+      <text class="field-value {{originName ? '' : 'placeholder'}}">{{originName || '正在定位…'}}</text>
+      <text class="field-hint">更改</text>
+    </view>
+    <view class="divider"></view>
+    <view class="field" bindtap="onChooseDest">
+      <text class="field-label">目的地</text>
+      <text class="field-value {{destName ? '' : 'placeholder'}}">{{destName || '点击选择或搜索目的地'}}</text>
+    </view>
+  </view>
+
+  <button class="btn-primary plan-btn" bindtap="onPlan" disabled="{{!destName}}">
+    规划骑行路线
+  </button>
+
+  <view class="section-title" wx:if="{{history.length > 0}}">
+    <text class="title">最近搜索</text>
+  </view>
+  <view class="history-list">
+    <view class="history-item" wx:for="{{history}}" wx:key="*this" bindtap="onPickHistory" data-name="{{item}}">
+      {{item}}
+    </view>
+  </view>
+
+</view>

@@ -1,0 +1,126 @@
+<!-- pages/route-detail/route-detail.wxml —— 路线详情：地图 + 多条路线 + 沿途美食风景（功能1核心） -->
+<view class="page">
+
+  <!-- 地图 -->
+  <map
+    id="routeMap"
+    class="map"
+    latitude="{{center.latitude}}"
+    longitude="{{center.longitude}}"
+    scale="{{scale}}"
+    polyline="{{polyline}}"
+    markers="{{markers}}"
+    include-points="{{includePoints}}"
+    show-location
+  ></map>
+
+  <!-- 加载遮罩 -->
+  <view class="mask" wx:if="{{loading}}">
+    <text class="loading-emoji">🏍️</text>
+    <view class="loading-spinner"></view>
+    <view class="loading-box">{{loadingText}}</view>
+    <view class="loading-sub">AI 正在联网搜索攻略并规划路线</view>
+  </view>
+
+  <!-- 底部可滑动信息面板 -->
+  <scroll-view class="panel" scroll-y wx:if="{{!loading}}">
+
+    <!-- 路线选择 tab -->
+    <view class="route-tabs">
+      <view
+        class="route-tab {{activeRoute === index ? 'active' : ''}}"
+        wx:for="{{routes}}"
+        wx:key="tag"
+        bindtap="onSwitchRoute"
+        data-index="{{index}}"
+      >
+        <text class="route-tab-name">{{item.title}}</text>
+        <text class="route-tab-meta">{{item.distance}} · {{item.duration}}</text>
+      </view>
+    </view>
+
+    <!-- AI 路线点评 -->
+    <view class="ai-comment card" wx:if="{{currentRoute.aiComment}}">
+      <text class="ai-badge">AI 领航</text>
+      <text class="ai-text">{{currentRoute.aiComment}}</text>
+    </view>
+
+    <!-- 近期活动：联网搜到的当地节庆/民俗（时效信息） -->
+    <view class="events card" wx:if="{{currentRoute.events.length > 0}}">
+      <view class="events-title">🎉 近期当地活动</view>
+      <view class="event-item" wx:for="{{currentRoute.events}}" wx:key="name" wx:for-item="ev">
+        <view class="event-name">{{ev.name}}<text class="event-date" wx:if="{{ev.date}}">{{ev.date}}</text></view>
+        <view class="event-desc" wx:if="{{ev.desc}}">{{ev.desc}}</view>
+      </view>
+    </view>
+
+    <!-- 沿途行程：起点 → 一站站停靠 → 终点，走走停停 -->
+    <view class="trip">
+      <view class="trip-title">
+        沿途停靠
+        <text class="trip-sub" wx:if="{{currentRoute.stopCount > 0}}">{{currentRoute.stopCount}} 个推荐停靠点</text>
+      </view>
+
+      <!-- 起点 -->
+      <view class="stop">
+        <view class="stop-rail">
+          <view class="stop-dot start">🏁</view>
+          <view class="stop-line"></view>
+        </view>
+        <view class="stop-body">
+          <view class="stop-name">起点 · 我的位置</view>
+        </view>
+      </view>
+
+      <!-- 沿途经过站（按里程排序，带序号） -->
+      <view class="stop" wx:for="{{currentRoute.waypoints}}" wx:key="no" wx:for-item="s" data-index="{{index}}">
+        <view class="stop-rail">
+          <view class="stop-leg">{{s.legText}}</view>
+          <view class="stop-dot {{s.type}}">{{s.no}}</view>
+          <view class="stop-line"></view>
+        </view>
+        <view class="stop-body" bindtap="onFocusStop" data-index="{{index}}">
+          <view class="stop-name">
+            {{s.name}}
+            <text class="stop-tag {{s.type}}">{{s.typeLabel}}</text>
+          </view>
+          <view class="stop-desc" wx:if="{{s.desc}}">{{s.desc}}</view>
+          <view class="stop-nav" catchtap="onNavStop" data-index="{{index}}">导航到这一站 →</view>
+        </view>
+      </view>
+
+      <!-- 终点 -->
+      <view class="stop">
+        <view class="stop-rail">
+          <view class="stop-dot end">🎯</view>
+          <view class="stop-line" wx:if="{{currentRoute.experiences.length > 0}}"></view>
+        </view>
+        <view class="stop-body">
+          <view class="stop-name">终点 · 到达目的地</view>
+          <view class="stop-nav" catchtap="onNavDest">导航到终点 →</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 到达后玩乐：目的地体验点（景点/招牌体验/美食，不排序） -->
+    <view class="exp-section" wx:if="{{currentRoute.experiences.length > 0}}">
+      <view class="trip-title">到达后玩乐<text class="trip-sub">目的地精选体验</text></view>
+      <view class="exp-item" wx:for="{{currentRoute.experiences}}" wx:key="name" wx:for-item="s" data-index="{{index}}" bindtap="onFocusExp">
+        <view class="exp-icon {{s.type}}">{{s.typeLabel}}</view>
+        <view class="exp-body">
+          <view class="exp-name">
+            {{s.name}}
+            <text class="exp-approx" wx:if="{{s.approx}}">大致位置</text>
+          </view>
+          <view class="exp-desc" wx:if="{{s.desc}}">{{s.desc}}</view>
+          <view class="stop-nav" catchtap="onNavExp" data-index="{{index}}">导航过去 →</view>
+        </view>
+      </view>
+    </view>
+
+    <view class="panel-actions">
+      <button class="btn-primary" bindtap="onFavorite">收藏这条路线</button>
+    </view>
+
+  </scroll-view>
+</view>

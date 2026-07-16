@@ -1,0 +1,18 @@
+<!-- pages/favorites/favorites.wxml —— 收藏页 -->
+<view class="container">
+  <block wx:if="{{list.length > 0}}">
+    <view class="card fav-item" wx:for="{{list}}" wx:key="id" bindtap="onOpen" data-index="{{index}}">
+      <view class="fav-main">
+        <view class="title">{{item.destName || item.dest}}</view>
+        <view class="subtitle">{{item.title}} · {{item.distance}} · {{item.duration}}</view>
+        <view class="subtitle" wx:if="{{item.stopCount}}">🚩 {{item.stopCount}} 个沿途停靠点</view>
+      </view>
+      <view class="fav-del" catchtap="onDelete" data-index="{{index}}">删除</view>
+    </view>
+  </block>
+
+  <view class="empty-wrap" wx:else>
+    <text>还没有收藏的路线</text>
+    <text class="subtitle" style="margin-top:12rpx;">去「规划」页规划一条，点收藏保存到这里</text>
+  </view>
+</view>

@@ -1,0 +1,7 @@
+{
+  "name": "recommendDest",
+  "version": "1.0.0",
+  "description": "智能推荐云函数：天气 + DeepSeek 生成目的地",
+  "main": "index.js",
+  "dependencies": {}
+}
