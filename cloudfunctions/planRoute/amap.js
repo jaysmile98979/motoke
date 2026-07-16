@@ -16,6 +16,22 @@ function downsamplePoints(points, maxPoints) {
   return out;
 }
 
+// 逆地理编码：坐标 → 省/市/区县（用于取路线实际途经区县）
+async function regeo(loc) {
+  const url = `${BASE}/geocode/regeo?key=${AMAP_KEY}&location=${loc.longitude},${loc.latitude}&extensions=base`;
+  const res = await httpGet(url);
+  if (res.status === '1' && res.regeocode) {
+    const c = res.regeocode.addressComponent;
+    return {
+      city: (c.city && c.city.length ? c.city : c.province),
+      adcode: c.adcode,
+      district: c.district,
+      province: c.province
+    };
+  }
+  return null;
+}
+
 // 地理编码：地名 → 坐标
 async function geocode(address, city) {
   const url = `${BASE}/geocode/geo?key=${AMAP_KEY}&address=${encodeURIComponent(address)}` +
@@ -83,4 +99,4 @@ async function around(loc, types, radius = 3000) {
   });
 }
 
-module.exports = { geocode, driving, around, downsamplePoints, AMAP_KEY };
+module.exports = { geocode, driving, around, regeo, downsamplePoints, AMAP_KEY };
