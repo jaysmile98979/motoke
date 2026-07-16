@@ -123,4 +123,35 @@
     </view>
 
   </scroll-view>
+
+  <!-- 推荐点种草详情弹层 -->
+  <view class="detail-mask" wx:if="{{detailVisible}}" bindtap="closeDetail"></view>
+  <view class="detail-panel" wx:if="{{detailVisible}}">
+    <view class="detail-cover {{detailTarget.kind}}">
+      <text class="detail-cover-emoji">{{detailEmoji}}</text>
+      <view class="detail-cover-close" catchtap="closeDetail">✕</view>
+    </view>
+
+    <view class="detail-loading" wx:if="{{detailLoading}}">
+      <view class="loading-spinner"></view>
+      <text>AI 正在生成介绍…</text>
+    </view>
+
+    <scroll-view class="detail-body" scroll-y wx:if="{{!detailLoading && detail}}">
+      <view class="detail-title">{{detail.title}}</view>
+      <view class="detail-slogan" wx:if="{{detail.slogan}}">{{detail.slogan}}</view>
+      <view class="detail-intro">{{detail.intro}}</view>
+      <view class="detail-chips" wx:if="{{detail.highlights.length > 0}}">
+        <text class="detail-chip" wx:for="{{detail.highlights}}" wx:key="*this">{{item}}</text>
+      </view>
+      <view class="detail-meta" wx:if="{{detail.stayTime}}"><text class="detail-meta-k">建议停留</text>{{detail.stayTime}}</view>
+      <view class="detail-meta" wx:if="{{detail.bestTime}}"><text class="detail-meta-k">最佳时间</text>{{detail.bestTime}}</view>
+      <view class="detail-tip" wx:if="{{detail.tips}}">💡 {{detail.tips}}</view>
+    </scroll-view>
+
+    <view class="detail-actions">
+      <button class="btn-primary detail-nav" catchtap="onNavDetail">导航过去</button>
+      <button class="detail-cancel" catchtap="closeDetail">收起</button>
+    </view>
+  </view>
 </view>

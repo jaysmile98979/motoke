@@ -287,3 +287,123 @@
   color: var(--text-2);
   line-height: 1.5;
 }
+
+/* 推荐点种草详情弹层 */
+.detail-mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  z-index: 20;
+}
+.detail-panel {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-height: 80vh;
+  background: var(--bg);
+  border-radius: 28rpx 28rpx 0 0;
+  z-index: 21;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.detail-cover {
+  height: 160rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+.detail-cover.scenery { background: linear-gradient(135deg, #3a9e6e, #2c7a54); }
+.detail-cover.food { background: linear-gradient(135deg, #e8862e, #c76a17); }
+.detail-cover.town { background: linear-gradient(135deg, #9b59b6, #7d3f97); }
+.detail-cover.gas { background: linear-gradient(135deg, #8a8a8a, #6f6f6f); }
+.detail-cover-emoji { font-size: 72rpx; }
+.detail-cover-close {
+  position: absolute;
+  top: 20rpx;
+  right: 24rpx;
+  width: 52rpx;
+  height: 52rpx;
+  line-height: 52rpx;
+  text-align: center;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.25);
+  color: #fff;
+  font-size: 28rpx;
+}
+.detail-loading {
+  padding: 60rpx 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20rpx;
+  color: var(--text-2);
+  font-size: 26rpx;
+}
+.detail-body {
+  padding: 28rpx;
+  flex: 1;
+}
+.detail-title {
+  font-size: 36rpx;
+  font-weight: 700;
+}
+.detail-slogan {
+  font-size: 26rpx;
+  color: var(--primary);
+  margin-top: 8rpx;
+}
+.detail-intro {
+  font-size: 28rpx;
+  line-height: 1.75;
+  color: var(--text);
+  margin-top: 20rpx;
+}
+.detail-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 22rpx;
+}
+.detail-chip {
+  font-size: 22rpx;
+  color: var(--primary);
+  background: rgba(233, 69, 96, 0.1);
+  padding: 6rpx 18rpx;
+  border-radius: 999rpx;
+}
+.detail-meta {
+  font-size: 26rpx;
+  color: var(--text);
+  margin-top: 16rpx;
+}
+.detail-meta-k {
+  color: var(--text-2);
+  margin-right: 16rpx;
+}
+.detail-tip {
+  font-size: 25rpx;
+  color: var(--text-2);
+  background: #fff7e6;
+  border-radius: 12rpx;
+  padding: 16rpx 20rpx;
+  margin-top: 22rpx;
+  line-height: 1.6;
+}
+.detail-actions {
+  display: flex;
+  gap: 16rpx;
+  padding: 20rpx 28rpx calc(20rpx + env(safe-area-inset-bottom));
+}
+.detail-nav {
+  flex: 1;
+  margin: 0;
+}
+.detail-cancel {
+  width: 180rpx;
+  background: #f0f0f2;
+  color: var(--text);
+  margin: 0;
+}
