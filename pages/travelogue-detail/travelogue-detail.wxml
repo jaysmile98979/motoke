@@ -1,0 +1,33 @@
+<!-- pages/travelogue-detail/travelogue-detail.wxml -->
+<view class="page" wx:if="{{doc}}">
+  <!-- 展示态 -->
+  <block wx:if="{{!editing}}">
+    <view class="td-title">{{doc.title}}</view>
+    <view class="td-meta">{{doc.destName}}{{doc.originName ? ' · 从' + doc.originName + '出发' : ''}}</view>
+
+    <view class="td-para" wx:for="{{paragraphs}}" wx:key="index">{{item}}</view>
+
+    <view class="td-photos" wx:if="{{photos.length > 0}}">
+      <view class="td-photo" wx:for="{{photos}}" wx:key="index">
+        <image class="td-img" src="{{item.url}}" mode="widthFix"></image>
+        <view class="td-cap" wx:if="{{item.caption}}">{{item.caption}}</view>
+      </view>
+    </view>
+
+    <view class="td-actions">
+      <button class="td-btn" bindtap="startEdit">编辑</button>
+      <button class="td-btn td-del" bindtap="onDelete">删除</button>
+    </view>
+  </block>
+
+  <!-- 编辑态 -->
+  <block wx:else>
+    <input class="td-edit-title" value="{{editTitle}}" bindinput="onTitleInput" placeholder="标题" />
+    <textarea class="td-edit-content" value="{{editContent}}" bindinput="onContentInput"
+      placeholder="正文" auto-height></textarea>
+    <view class="td-actions">
+      <button class="td-btn td-save" bindtap="saveEdit">保存</button>
+      <button class="td-btn" bindtap="cancelEdit">取消</button>
+    </view>
+  </block>
+</view>
