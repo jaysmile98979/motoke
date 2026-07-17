@@ -84,6 +84,7 @@
             {{s.name}}
             <text class="stop-tag {{s.type}}">{{s.typeLabel}}</text>
             <text class="stop-detour" wx:if="{{s.detourKm > 0}}">↩ 需绕行约 {{s.detourKm}} 公里</text>
+            <text class="exp-approx" wx:if="{{s.approx}}">大致位置</text>
           </view>
           <view class="stop-desc" wx:if="{{s.desc}}">{{s.desc}}</view>
           <view class="stop-nav" catchtap="onNavStop" data-index="{{index}}">导航到这一站 →</view>

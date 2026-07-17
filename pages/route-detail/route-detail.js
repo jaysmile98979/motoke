@@ -62,9 +62,11 @@ function buildWaypoints(route) {
     ? route.waypoints
     : [].concat(route.scenery || [], route.food || []);
 
+  // approx 点（坐标退到所属区县中心的沿途点）也保留——前端卡片会标「大致位置」，
+  // 不再因为坐标不精确就把整个推荐点藏掉。
   const raw = src
     .map((p) => Object.assign({ type: normType(p) }, p))
-    .filter((p) => p.latitude && p.longitude && !p.approx);
+    .filter((p) => p.latitude && p.longitude);
 
   // 每个停靠点找最近的路线点，取其累计里程作为“沿途位置”
   raw.forEach((p) => {
@@ -247,7 +249,7 @@ Page({
       no: i + 1, markerId: wpMarkerIds[i],
       name: p.name, desc: p.desc, type: p.type, typeLabel: typeLabel(p.type),
       legText: p.legText, latitude: p.latitude, longitude: p.longitude,
-      detourKm: p.detourKm || 0
+      detourKm: p.detourKm || 0, approx: !!p.approx
     }));
     // 视图用：目的地体验点（无序号，标注是否大致位置 + 对应 markerId）
     const experiencesView = experiences.map((p, i) => ({

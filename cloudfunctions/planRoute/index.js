@@ -142,16 +142,26 @@ async function buildDestPackage(destName, originCity, cityCenter, corridor, budg
   }
 
   // 高德给每个推荐地名补坐标。
-  // dropOnFail=true（waypoints）：坐标编不出就丢弃（不再 planted 到终点）。
-  // dropOnFail=false（experiences/food）：坐标编不出用目的地中心兜底并标 approx（它们本就绑目的地）。
+  // waypoints（dropOnFail=true）：精确坐标编不出 → 退到「所属区县」中心（AI 给的 a.city，
+  //   如「分宜县」，路线确实穿过该县，等于锚定到路线走廊上），标 approx；连区县都编不出才丢弃。
+  //   不再一失败就整点消失，也不 planted 到终点。
+  // experiences/food（dropOnFail=false）：坐标编不出用目的地中心兜底并标 approx（它们本就绑目的地）。
   const resolveList = async (list, fixedKind, limit, dropOnFail) => {
     const arr = dedupeByName(list).slice(0, limit);
     const out = await Promise.all(arr.map(async (a) => {
       const hint = a.city || destName;
-      let coord = await withTimeout(resolveCoord(a.name, hint, dropOnFail ? null : cityCenter), 3000, null);
+      let coord = await withTimeout(resolveCoord(a.name, hint, dropOnFail ? null : cityCenter), 9000, null);
       if (!coord) {
-        if (dropOnFail) return null;   // waypoints：坐标编不出/超时就丢弃，不 planted 到终点
-        coord = { latitude: cityCenter.latitude, longitude: cityCenter.longitude, approx: true }; // experiences/food：目的地中心兜底
+        if (dropOnFail) {
+          // 沿途点：退到所属区县中心（真实坐标、在路线走廊内），不消失
+          if (a.city) {
+            const c = await withTimeout(geocode(a.city), 9000, null);
+            if (c && c.latitude) coord = { latitude: c.latitude, longitude: c.longitude, approx: true };
+          }
+          if (!coord) return null;   // 连所属区县都编不出，才丢弃
+        } else {
+          coord = { latitude: cityCenter.latitude, longitude: cityCenter.longitude, approx: true }; // experiences/food：目的地中心兜底
+        }
       }
       return { name: a.name, desc: a.desc || '', kind: normKind(fixedKind || a.kind),
         latitude: coord.latitude, longitude: coord.longitude, approx: coord.approx,

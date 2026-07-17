@@ -32,14 +32,23 @@ async function regeo(loc) {
   return null;
 }
 
-// 地理编码：地名 → 坐标
+// 地理编码：地名 → 坐标。网络抖动/超时时重试一次（高德偶发抽风，重试成本低收益大）。
+// status !== '1' 属"确实查不到"，重试无益，直接返回 null。
 async function geocode(address, city) {
   const url = `${BASE}/geocode/geo?key=${AMAP_KEY}&address=${encodeURIComponent(address)}` +
     (city ? `&city=${encodeURIComponent(city)}` : '');
-  const res = await httpGet(url);
-  if (res.status === '1' && res.geocodes && res.geocodes.length) {
-    const [lng, lat] = res.geocodes[0].location.split(',').map(Number);
-    return { latitude: lat, longitude: lng };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await httpGet(url, 6000);
+      if (res.status === '1' && res.geocodes && res.geocodes.length) {
+        const [lng, lat] = res.geocodes[0].location.split(',').map(Number);
+        return { latitude: lat, longitude: lng };
+      }
+      return null; // 查无结果，重试也没用
+    } catch (e) {
+      if (attempt === 1) { console.warn('[geocode] 失败', address, e.message); return null; }
+      // 首次网络错误：继续 for 循环重试一次
+    }
   }
   return null;
 }
