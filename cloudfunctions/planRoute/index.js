@@ -4,7 +4,7 @@
 const { geocode, driving, around, regeo } = require('./amap.js');
 const { askJson } = require('./deepseek.js');
 const { gatherGuide } = require('./search.js');
-const { filterAndGradeWaypoints, planTier } = require('./geo.js');
+const { filterAndGradeWaypoints, planTier, mapLimit } = require('./geo.js');
 
 // 高德驾车策略：产出 3 条差异化路线。摩托不能上高速，默认都避开高速。
 // 3=不走高速；4=躲避拥堵且不走高速；6=不走高速且距离优先
@@ -192,7 +192,8 @@ async function buildDestPackage(destName, originCity, cityCenter, corridor, budg
 // 超时/失败降级为空数组（退回“只给地名”旧行为），不报错、不阻塞出图。
 async function buildCorridor(points, sampleCount) {
   const samples = samplePoints(points, sampleCount || 7);
-  const regeos = await Promise.all(samples.map((pt) => withTimeout(regeo(pt), 2500, null)));
+  // 分批并发（每批5个）逆地理编码，避免一次性几十个并发触发高德QPS限流；失败点降级为 null。
+  const regeos = await mapLimit(samples, 5, (pt) => withTimeout(regeo(pt), 2500, null));
   const names = [];
   regeos.forEach((g) => {
     if (!g) return;
@@ -244,7 +245,9 @@ exports.main = async (event) => {
     const tier = planTier(rawRoutes[0].distance);
 
     // 3. 路线走廊：代表性一条 polyline 采样逆地理编码，拿到实际途经区县（采样数随里程放大，长途精确到更多途经县区）
-    const corridor = await withTimeout(buildCorridor(rawRoutes[0].points, tier.corridorSamples), 6000, []);
+    // 走廊超时随采样数放宽：短途 7 点 6s 足够；长途 20 点分批(每批5)约需 4 批，给到 14s，仍在 60s 总预算内(AI 仍占 32s)。
+    const corridorMs = Math.min(14000, 6000 + tier.corridorSamples * 400);
+    const corridor = await withTimeout(buildCorridor(rawRoutes[0].points, tier.corridorSamples), corridorMs, []);
 
     // 4.【目的地级】AI 推荐包（喂真路走廊，限时）+【路线级】高德加油站（限时），并发
     const [destPkg, gasPerRoute] = await Promise.all([
