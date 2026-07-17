@@ -4,7 +4,7 @@
 const { geocode, driving, around, regeo } = require('./amap.js');
 const { askJson } = require('./deepseek.js');
 const { gatherGuide } = require('./search.js');
-const { filterAndGradeWaypoints } = require('./geo.js');
+const { filterAndGradeWaypoints, planTier } = require('./geo.js');
 
 // 高德驾车策略：产出 3 条差异化路线。摩托不能上高速，默认都避开高速。
 // 3=不走高速；4=躲避拥堵且不走高速；6=不走高速且距离优先
@@ -82,7 +82,8 @@ async function resolveCoord(name, cityHint, cityCenter) {
 // 一次 DeepSeek 同时参考自身知识 + 联网攻略 + 路线走廊；联网/走廊只是补强。
 // 候选 waypoints 交由 exports.main 按每条路线的 polyline 各自 filterAndGradeWaypoints。
 // 返回 { comment, waypoints[], experiences[], food[], events[] }；失败各字段降级为空。
-async function buildDestPackage(destName, originCity, cityCenter, corridor, budgetMs) {
+async function buildDestPackage(destName, originCity, cityCenter, corridor, budgetMs, tier) {
+  const wpLimit = (tier && tier.waypointLimit) || 8;
   // 智谱联网搜攻略是增强项，最多等 6.5s；慢了就直接退化为空串。
   const guide = await withTimeout(gatherGuide(destName, originCity), Math.min(6500, budgetMs), '');
   const corridorText = (Array.isArray(corridor) && corridor.length) ? corridor.join('、') : '';
@@ -97,8 +98,9 @@ async function buildDestPackage(destName, originCity, cityCenter, corridor, budg
     '"experiences":[{"name":"具体地名","desc":"为什么值得去(30字内)"}],' +
     '"food":[{"name":"具体店名或菜名","desc":"特色(20字内)"}],' +
     '"events":[{"name":"活动名","desc":"简介+时间(30字内)","date":"YYYY-MM或时间描述"}]}。' +
-    'waypoints 是出发地到目的地之间、路上顺道能停的古镇/观景台/地道馆子(带 city 便于定位)，最多8个；' +
+    'waypoints 是出发地到目的地之间、路上顺道能停的古镇/观景台/地道馆子(带 city 便于定位)，最多' + wpLimit + '个；' +
     '【重要】waypoints 必须落在或紧贴上面给出的“实际途经区县”，不要推荐离这条路很远、需要专门大幅绕道的点；' +
+    '如果这是一条跨多省的长途路线，请沿途均匀分布推荐点，覆盖各个途经省市，不要只集中在起点或终点附近；' +
     'mustSee 字段：只有当这个点是当地公认招牌/必看、值得为它专门绕一小段路时才填 true，普通顺路点填 false；' +
     'experiences 是到达目的地后值得体验的人文/自然景点、招牌体验(如温泉/演出)，最多6个；' +
     'food 最多4个；events 只列近期真实活动(没有就空数组)。' +
@@ -171,7 +173,7 @@ async function buildDestPackage(destName, originCity, cityCenter, corridor, budg
   };
 
   const [waypoints, experiences, food] = await Promise.all([
-    resolveList(merged.waypoints, '', 8, true),
+    resolveList(merged.waypoints, '', wpLimit, true),
     resolveList(merged.experiences, 'scenery', 6, false),
     resolveList(merged.food, 'food', 4, false)
   ]);
@@ -188,8 +190,8 @@ async function buildDestPackage(destName, originCity, cityCenter, corridor, budg
 // ============ 路线走廊：采样 + 逆地理编码 ============
 // 沿代表性路线等距采样，逆地理编码得到实际途经区县（去重），供 AI 贴着真路推荐。
 // 超时/失败降级为空数组（退回“只给地名”旧行为），不报错、不阻塞出图。
-async function buildCorridor(points) {
-  const samples = samplePoints(points, 7);
+async function buildCorridor(points, sampleCount) {
+  const samples = samplePoints(points, sampleCount || 7);
   const regeos = await Promise.all(samples.map((pt) => withTimeout(regeo(pt), 2500, null)));
   const names = [];
   regeos.forEach((g) => {
@@ -238,18 +240,21 @@ exports.main = async (event) => {
     });
     if (rawRoutes.length === 0) return { ok: false, msg: '未能规划出路线' };
 
-    // 3. 路线走廊：代表性一条 polyline 采样逆地理编码，拿到实际途经区县
-    const corridor = await withTimeout(buildCorridor(rawRoutes[0].points), 6000, []);
+    // 里程分档：短/中/长途自适应走廊采样密度、沿途点上限、绕行阈值（新余→乌鲁木齐这种跨省长途才有内容）
+    const tier = planTier(rawRoutes[0].distance);
+
+    // 3. 路线走廊：代表性一条 polyline 采样逆地理编码，拿到实际途经区县（采样数随里程放大，长途精确到更多途经县区）
+    const corridor = await withTimeout(buildCorridor(rawRoutes[0].points, tier.corridorSamples), 6000, []);
 
     // 4.【目的地级】AI 推荐包（喂真路走廊，限时）+【路线级】高德加油站（限时），并发
     const [destPkg, gasPerRoute] = await Promise.all([
-      withTimeout(buildDestPackage(destName, originCity, dest, corridor, 30000), 32000, blankDestPackage()),
+      withTimeout(buildDestPackage(destName, originCity, dest, corridor, 30000, tier), 32000, blankDestPackage()),
       withTimeout(Promise.all(rawRoutes.map((r) => withTimeout(gatherGasStations(r), 4000, []))), 5000, rawRoutes.map(() => []))
     ]);
 
     // 5. 组装：每条路线用自己的 polyline 各自分级（onroute 收、detour 仅 mustSee 收并标绕行、toofar 剔除）
     const routes = rawRoutes.map((r, i) => {
-      const graded = filterAndGradeWaypoints(destPkg.waypoints, r.points);
+      const graded = filterAndGradeWaypoints(destPkg.waypoints, r.points, tier.onrouteKm, tier.detourMaxKm);
       const aiWaypoints = graded.map((p) => Object.assign({ stopType: 'waypoint' }, p));
       const gas = asArray(gasPerRoute[i]).map((p) => Object.assign({ stopType: 'waypoint' }, p));
       const waypoints = aiWaypoints.concat(gas);
