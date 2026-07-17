@@ -1,10 +1,21 @@
 // 纯逻辑单测：node 内置 assert，零依赖。运行: node cloudfunctions/planRoute/test/geo.test.js
 const assert = require('assert');
-const { haversineKm, distanceToRouteKm, classifyDetour, filterAndGradeWaypoints, planTier } = require('../geo.js');
+const { haversineKm, distanceToRouteKm, classifyDetour, filterAndGradeWaypoints, planTier, mapLimit } = require('../geo.js');
 
+const pending = [];
 function run(name, fn) {
-  try { fn(); console.log('PASS ' + name); }
-  catch (e) { console.error('FAIL ' + name + ': ' + e.message); process.exitCode = 1; }
+  try {
+    const r = fn();
+    if (r && typeof r.then === 'function') {
+      pending.push(r.then(() => console.log('PASS ' + name),
+        (e) => { console.error('FAIL ' + name + ': ' + e.message); process.exitCode = 1; }));
+    } else {
+      console.log('PASS ' + name);
+    }
+  } catch (e) {
+    console.error('FAIL ' + name + ': ' + e.message);
+    process.exitCode = 1;
+  }
 }
 
 // 1. haversineKm：北京→上海约 1067km，误差 ±40km
@@ -76,7 +87,7 @@ run('grade toofar剔除', () => {
   assert.strictEqual(out.length, 0);
 });
 
-// 11. filterAndGradeWaypoints：坐标缺失剔除
+// 11. filterAndGradeWaypoints：坐标缺��剔除
 run('grade 坐标缺失剔除', () => {
   const route = [{ latitude: 30, longitude: 120 }];
   const out = filterAndGradeWaypoints([{ name: 'E', mustSee: true }], route);
@@ -103,14 +114,14 @@ run('planTier 中途放大', () => {
   assert.ok(t.corridorSamples > 7, '采样应随里程放大, 实际 ' + t.corridorSamples);
 });
 
-// 14. planTier：长途（>1500km，如新疆）最大档
+// 14. planTier：长途（>1500km，如新疆）最大档，采样封顶 20（降密度省时防限流）
 run('planTier 长途最大档', () => {
   const t = planTier(3500000); // 3500km
   assert.strictEqual(t.waypointLimit, 20);
   assert.strictEqual(t.onrouteKm, 30);
   assert.strictEqual(t.detourMaxKm, 200);
-  assert.ok(t.corridorSamples <= 40, '采样上限约40, 实际 ' + t.corridorSamples);
-  assert.ok(t.corridorSamples >= 30, '长途采样应较大, 实际 ' + t.corridorSamples);
+  assert.ok(t.corridorSamples <= 20, '采样上限20(长途降密度省时防限流), 实际 ' + t.corridorSamples);
+  assert.ok(t.corridorSamples >= 15, '长途采样应较大, 实际 ' + t.corridorSamples);
 });
 
 // 15. classifyDetour：可传自定义阈值（长途 30/200）
@@ -151,4 +162,42 @@ run('grade 默认阈值兼容', () => {
   const route = [{ latitude: 30, longitude: 120 }];
   const out = filterAndGradeWaypoints([{ name: 'H', latitude: 30.18, longitude: 120, mustSee: false }], route);
   assert.strictEqual(out.length, 0, '默认8km阈值下20km应被剔');
+});
+
+// ============ mapLimit：分批并发（防高德 QPS 限流）============
+
+// 20. mapLimit：结果按原顺序返回
+run('mapLimit 顺序与结果', async () => {
+  const items = [1, 2, 3, 4, 5, 6, 7];
+  const out = await mapLimit(items, 3, async (n) => n * 10);
+  assert.deepStrictEqual(out, [10, 20, 30, 40, 50, 60, 70]);
+});
+
+// 21. mapLimit：峰值并发不超过 limit
+run('mapLimit 并发不超限', async () => {
+  let cur = 0, peak = 0;
+  const items = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+  await mapLimit(items, 3, async () => {
+    cur++; peak = Math.max(peak, cur);
+    await new Promise((r) => setTimeout(r, 10));
+    cur--;
+    return 1;
+  });
+  assert.ok(peak <= 3, '峰值并发应≤3, 实际 ' + peak);
+});
+
+// 22. mapLimit：空数组返回空
+run('mapLimit 空数组', async () => {
+  assert.strictEqual((await mapLimit([], 3, async (x) => x)).length, 0);
+});
+
+// 23. mapLimit：limit 大于长度也正常
+run('mapLimit 大limit', async () => {
+  const out = await mapLimit([1, 2], 10, async (n) => n + 1);
+  assert.deepStrictEqual(out, [2, 3]);
+});
+
+// 等所有 async 用例完成
+Promise.all(pending).then(() => {
+  console.log('EXIT=' + (process.exitCode || 0));
 });

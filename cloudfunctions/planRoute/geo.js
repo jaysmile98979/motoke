@@ -60,11 +60,25 @@ function planTier(distanceMeters) {
   if (km < 600) {
     return { corridorSamples: 7, waypointLimit: 8, onrouteKm: 8, detourMaxKm: 50 };
   }
-  const samples = Math.min(40, Math.max(8, Math.round(km / 90)));
+  const samples = Math.min(20, Math.max(8, Math.round(km / 90)));
   if (km < 1500) {
     return { corridorSamples: samples, waypointLimit: 12, onrouteKm: 15, detourMaxKm: 100 };
   }
   return { corridorSamples: samples, waypointLimit: 20, onrouteKm: 30, detourMaxKm: 200 };
 }
 
-module.exports = { haversineKm, distanceToRouteKm, classifyDetour, filterAndGradeWaypoints, planTier, ONROUTE_KM, DETOUR_MAX_KM };
+// 分批并发执行：把 items 按 limit 大小分批，逐批 await，控制瞬时并发（防高德 QPS 限流）。
+// 返回与 items 同长、同顺序的结果数组。fn 抛错由调用方各自处理（这里配合 withTimeout 降级）。
+async function mapLimit(items, limit, fn) {
+  const arr = Array.isArray(items) ? items : [];
+  const out = new Array(arr.length);
+  const size = Math.max(1, limit | 0);
+  for (let start = 0; start < arr.length; start += size) {
+    const batch = arr.slice(start, start + size);
+    const res = await Promise.all(batch.map((it, j) => fn(it, start + j)));
+    res.forEach((v, j) => { out[start + j] = v; });
+  }
+  return out;
+}
+
+module.exports = { haversineKm, distanceToRouteKm, classifyDetour, filterAndGradeWaypoints, planTier, mapLimit, ONROUTE_KM, DETOUR_MAX_KM };
