@@ -1,0 +1,11 @@
+/* pages/travelogues/travelogues.wxss */
+.page { padding: 24rpx; }
+.tl-card { background: #fff; border-radius: 16rpx; overflow: hidden; margin-bottom: 24rpx; }
+.tl-cover { width: 100%; height: 320rpx; display: block; }
+.tl-cover-ph { display: flex; align-items: center; justify-content: center; }
+.tl-cover-name { color: #fff; font-size: 40rpx; font-weight: 700; }
+.tl-info { padding: 20rpx 24rpx; }
+.tl-title { font-size: 32rpx; font-weight: 700; }
+.tl-meta { font-size: 24rpx; color: #8a8a8e; margin-top: 8rpx; }
+.empty-wrap { display: flex; flex-direction: column; align-items: center; padding-top: 200rpx; color: #8a8a8e; }
+.empty-sub { font-size: 24rpx; margin-top: 16rpx; }

@@ -1,0 +1,20 @@
+<!-- pages/travelogues/travelogues.wxml -->
+<view class="page">
+  <block wx:if="{{list.length > 0}}">
+    <view class="tl-card" wx:for="{{list}}" wx:key="_id" bindtap="onOpen" data-id="{{item._id}}">
+      <image class="tl-cover" wx:if="{{item.cover}}" src="{{item.cover}}" mode="aspectFill"></image>
+      <view class="tl-cover tl-cover-ph" wx:else style="background:{{item.gradient}}">
+        <text class="tl-cover-name">{{item.destName}}</text>
+      </view>
+      <view class="tl-info">
+        <view class="tl-title">{{item.title}}</view>
+        <view class="tl-meta">{{item.destName}} · {{item.date}}</view>
+      </view>
+    </view>
+  </block>
+
+  <view class="empty-wrap" wx:elif="{{!loading}}">
+    <text>还没有游记</text>
+    <text class="empty-sub">去「收藏」里选一条骑过的路线，点「生成游记」</text>
+  </view>
+</view>
