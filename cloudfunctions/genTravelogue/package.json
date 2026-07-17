@@ -1,0 +1,7 @@
+{
+  "name": "genTravelogue",
+  "version": "1.0.0",
+  "description": "游记全文生成：DeepSeek Flash 把路线+标签+感受写成第一人称游记（零依赖）",
+  "main": "index.js",
+  "dependencies": {}
+}
