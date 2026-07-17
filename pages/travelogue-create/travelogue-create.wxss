@@ -1,0 +1,28 @@
+/* pages/travelogue-create/travelogue-create.wxss */
+.page { padding: 24rpx; }
+.card { background: #fff; border-radius: 16rpx; padding: 24rpx; }
+.route-summary { margin-bottom: 24rpx; }
+.rs-dest { font-size: 34rpx; font-weight: 700; }
+.rs-meta { font-size: 24rpx; color: #8a8a8e; margin-top: 8rpx; }
+.section-title { font-size: 28rpx; font-weight: 600; margin: 28rpx 0 16rpx; }
+.photo-grid { display: flex; flex-wrap: wrap; gap: 16rpx; }
+.photo-item { width: 210rpx; position: relative; }
+.photo-thumb { width: 210rpx; height: 210rpx; border-radius: 12rpx; background: #eee; }
+.photo-del {
+  position: absolute; top: 6rpx; right: 6rpx; width: 40rpx; height: 40rpx; line-height: 40rpx;
+  text-align: center; border-radius: 50%; background: rgba(0,0,0,0.5); color: #fff; font-size: 24rpx;
+}
+.photo-caption { font-size: 22rpx; background: #f5f5f7; border-radius: 8rpx; padding: 8rpx 12rpx; margin-top: 8rpx; }
+.photo-add {
+  width: 210rpx; height: 210rpx; border-radius: 12rpx; border: 2rpx dashed #ccc;
+  display: flex; align-items: center; justify-content: center; font-size: 60rpx; color: #ccc;
+}
+.feeling-input {
+  width: 100%; box-sizing: border-box; min-height: 160rpx; background: #fff;
+  border-radius: 16rpx; padding: 24rpx; font-size: 28rpx;
+}
+.btn-primary {
+  background: #e94560; color: #fff; border-radius: 999rpx; margin-top: 40rpx; font-size: 30rpx;
+}
+.gen-btn { width: 100%; }
+.gen-hint { text-align: center; font-size: 22rpx; color: #8a8a8e; margin-top: 16rpx; }
