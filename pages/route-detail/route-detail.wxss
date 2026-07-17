@@ -419,3 +419,8 @@
   margin-left: 8rpx;
   vertical-align: middle;
 }
+
+.write-tl-bar {
+  margin: 20rpx 0; padding: 22rpx; text-align: center; font-size: 28rpx;
+  color: #e94560; background: rgba(233,69,96,0.08); border-radius: 16rpx;
+}

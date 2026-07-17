@@ -7,7 +7,10 @@
         <view class="subtitle">{{item.title}} · {{item.distance}} · {{item.duration}}</view>
         <view class="subtitle" wx:if="{{item.stopCount}}">🚩 {{item.stopCount}} 个沿途停靠点</view>
       </view>
-      <view class="fav-del" catchtap="onDelete" data-index="{{index}}">删除</view>
+      <view class="fav-btns">
+        <view class="fav-write" catchtap="onWrite" data-index="{{index}}">生成游记</view>
+        <view class="fav-del" catchtap="onDelete" data-index="{{index}}">删除</view>
+      </view>
     </view>
   </block>
 

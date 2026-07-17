@@ -45,6 +45,9 @@
       <text class="ai-text">{{currentRoute.aiComment}}</text>
     </view>
 
+    <!-- 生成游记入口 -->
+    <view class="write-tl-bar" bindtap="onWriteTravelogue">✍️ 骑过了？把这条路线写成游记</view>
+
     <!-- 近期活动：联网搜到的当地节庆/民俗（时效信息） -->
     <view class="events card" wx:if="{{currentRoute.events.length > 0}}">
       <view class="events-title">🎉 近期当地活动</view>

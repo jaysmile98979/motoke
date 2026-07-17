@@ -15,3 +15,13 @@
   font-size: 26rpx;
   padding: 12rpx 20rpx;
 }
+.fav-btns {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+.fav-write {
+  color: #e94560;
+  font-size: 26rpx;
+  padding: 12rpx 20rpx;
+}

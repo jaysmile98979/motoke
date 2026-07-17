@@ -316,6 +316,23 @@ Page({
     wx.showToast({ title: '已收藏', icon: 'success' });
   },
 
+  // 从当前路线生成游记
+  onWriteTravelogue() {
+    const route = this.routesRaw[this.data.activeRoute];
+    if (!route) return;
+    app.globalData.travelogueSource = {
+      destName: this.destName,
+      originName: this.originName || '',
+      routeBrief: {
+        distance: route.distance || '',
+        duration: route.duration || '',
+        waypoints: (route.waypoints || []).map((w) => ({ name: w.name, desc: w.desc || '' })),
+        aiComment: route.aiComment || ''
+      }
+    };
+    wx.navigateTo({ url: '/pages/travelogue-create/travelogue-create' });
+  },
+
   // 点沿途站卡片：地图飞到该点 + 打开种草详情弹层
   onFocusStop(e) {
     const s = this.data.currentRoute.waypoints[Number(e.currentTarget.dataset.index)];

@@ -31,5 +31,22 @@ Page({
     list.splice(index, 1);
     wx.setStorageSync('favorites', list);
     this.setData({ list });
+  },
+
+  // 从收藏的路线生成游记：组装 routeBrief 存全局，跳生成页
+  onWrite(e) {
+    const item = this.data.list[e.currentTarget.dataset.index];
+    const route = item.route || {};
+    app.globalData.travelogueSource = {
+      destName: item.destName || item.dest || '',
+      originName: item.originName || '',
+      routeBrief: {
+        distance: route.distance || item.distance || '',
+        duration: route.duration || item.duration || '',
+        waypoints: (route.waypoints || []).map((w) => ({ name: w.name, desc: w.desc || '' })),
+        aiComment: route.aiComment || ''
+      }
+    };
+    wx.navigateTo({ url: '/pages/travelogue-create/travelogue-create' });
   }
 });
