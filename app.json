@@ -3,7 +3,10 @@
     "pages/recommend/recommend",
     "pages/plan/plan",
     "pages/route-detail/route-detail",
-    "pages/favorites/favorites"
+    "pages/favorites/favorites",
+    "pages/travelogues/travelogues",
+    "pages/travelogue-detail/travelogue-detail",
+    "pages/travelogue-create/travelogue-create"
   ],
   "window": {
     "backgroundTextStyle": "dark",
@@ -29,6 +32,10 @@
       {
         "pagePath": "pages/favorites/favorites",
         "text": "收藏"
+      },
+      {
+        "pagePath": "pages/travelogues/travelogues",
+        "text": "游记"
       }
     ]
   },
