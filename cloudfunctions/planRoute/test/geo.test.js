@@ -1,6 +1,6 @@
 // 纯逻辑单测：node 内置 assert，零依赖。运行: node cloudfunctions/planRoute/test/geo.test.js
 const assert = require('assert');
-const { haversineKm, distanceToRouteKm, classifyDetour, filterAndGradeWaypoints } = require('../geo.js');
+const { haversineKm, distanceToRouteKm, classifyDetour, filterAndGradeWaypoints, planTier } = require('../geo.js');
 
 function run(name, fn) {
   try { fn(); console.log('PASS ' + name); }
@@ -81,4 +81,74 @@ run('grade 坐标缺失剔除', () => {
   const route = [{ latitude: 30, longitude: 120 }];
   const out = filterAndGradeWaypoints([{ name: 'E', mustSee: true }], route);
   assert.strictEqual(out.length, 0);
+});
+
+// ============ 里程自适应：planTier + 参数化阈值 ============
+
+// 12. planTier：短途（<600km）保持现状 7采样/8点/8km/50km
+run('planTier 短途现状', () => {
+  const t = planTier(300000); // 距离单位为米
+  assert.strictEqual(t.corridorSamples, 7);
+  assert.strictEqual(t.waypointLimit, 8);
+  assert.strictEqual(t.onrouteKm, 8);
+  assert.strictEqual(t.detourMaxKm, 50);
+});
+
+// 13. planTier：中途（600~1500km）放大
+run('planTier 中途放大', () => {
+  const t = planTier(1000000); // 1000km
+  assert.strictEqual(t.waypointLimit, 12);
+  assert.strictEqual(t.onrouteKm, 15);
+  assert.strictEqual(t.detourMaxKm, 100);
+  assert.ok(t.corridorSamples > 7, '采样应随里程放大, 实际 ' + t.corridorSamples);
+});
+
+// 14. planTier：长途（>1500km，如新疆）最大档
+run('planTier 长途最大档', () => {
+  const t = planTier(3500000); // 3500km
+  assert.strictEqual(t.waypointLimit, 20);
+  assert.strictEqual(t.onrouteKm, 30);
+  assert.strictEqual(t.detourMaxKm, 200);
+  assert.ok(t.corridorSamples <= 40, '采样上限约40, 实际 ' + t.corridorSamples);
+  assert.ok(t.corridorSamples >= 30, '长途采样应较大, 实际 ' + t.corridorSamples);
+});
+
+// 15. classifyDetour：可传自定义阈值（长途 30/200）
+run('classifyDetour 自定义阈值', () => {
+  assert.strictEqual(classifyDetour(20, 30, 200), 'onroute');
+  assert.strictEqual(classifyDetour(30, 30, 200), 'onroute');
+  assert.strictEqual(classifyDetour(30.1, 30, 200), 'detour');
+  assert.strictEqual(classifyDetour(200, 30, 200), 'detour');
+  assert.strictEqual(classifyDetour(200.1, 30, 200), 'toofar');
+});
+
+// 16. classifyDetour：不传阈值时默认 8/50（向后兼容）
+run('classifyDetour 默认兼容', () => {
+  assert.strictEqual(classifyDetour(8), 'onroute');
+  assert.strictEqual(classifyDetour(8.1), 'detour');
+  assert.strictEqual(classifyDetour(50.1), 'toofar');
+});
+
+// 17. filterAndGradeWaypoints：传长途阈值时，20km 非mustSee 也算顺路保留
+run('grade 长途阈值放宽保留', () => {
+  const route = [{ latitude: 30, longitude: 120 }];
+  // 约20km，短途会被剔（detour非mustSee），长途30km阈值内算onroute
+  const out = filterAndGradeWaypoints([{ name: 'F', latitude: 30.18, longitude: 120, mustSee: false }], route, 30, 200);
+  assert.strictEqual(out.length, 1);
+  assert.strictEqual(out[0].detourKm, 0, 'onroute 应为0');
+});
+
+// 18. filterAndGradeWaypoints：传长途阈值时，111km mustSee 仍保留并标注
+run('grade 长途阈值111km保留', () => {
+  const route = [{ latitude: 30, longitude: 120 }];
+  const out = filterAndGradeWaypoints([{ name: 'G', latitude: 31, longitude: 120, mustSee: true }], route, 30, 200);
+  assert.strictEqual(out.length, 1);
+  assert.ok(out[0].detourKm >= 105 && out[0].detourKm <= 118, '实际 ' + out[0].detourKm);
+});
+
+// 19. filterAndGradeWaypoints：不传阈值时默认 8/50（向后兼容）
+run('grade 默认阈值兼容', () => {
+  const route = [{ latitude: 30, longitude: 120 }];
+  const out = filterAndGradeWaypoints([{ name: 'H', latitude: 30.18, longitude: 120, mustSee: false }], route);
+  assert.strictEqual(out.length, 0, '默认8km阈值下20km应被剔');
 });

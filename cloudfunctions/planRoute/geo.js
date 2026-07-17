@@ -23,24 +23,28 @@ function distanceToRouteKm(point, routePoints) {
   return best;
 }
 
-// 绕行分级：顺路 ≤8km / 可绕 8~50km / 超 50km 太远
+// 绕行分级：顺路 ≤onrouteKm / 可绕 onrouteKm~detourMaxKm / 超 detourMaxKm 太远。
+// 阈值可传（里程自适应）；不传时默认 8/50（短途，向后兼容）。
 const ONROUTE_KM = 8;
 const DETOUR_MAX_KM = 50;
-function classifyDetour(km) {
-  if (km <= ONROUTE_KM) return 'onroute';
-  if (km <= DETOUR_MAX_KM) return 'detour';
+function classifyDetour(km, onrouteKm, detourMaxKm) {
+  const on = typeof onrouteKm === 'number' ? onrouteKm : ONROUTE_KM;
+  const max = typeof detourMaxKm === 'number' ? detourMaxKm : DETOUR_MAX_KM;
+  if (km <= on) return 'onroute';
+  if (km <= max) return 'detour';
   return 'toofar';
 }
 
 // 对候选沿途点按某条路线分级、过滤、标注绕行距离（纯逻辑）。
 // 规则：坐标缺失剔除；toofar 剔除；detour 仅当 mustSee 保留；onroute 保留。
+// onrouteKm/detourMaxKm 可传（里程自适应）；不传默认 8/50。
 // 返回新数组，每项加 detourKm（onroute 为 0，detour 为四舍五入公里）。
-function filterAndGradeWaypoints(waypoints, routePoints) {
+function filterAndGradeWaypoints(waypoints, routePoints, onrouteKm, detourMaxKm) {
   const out = [];
   (Array.isArray(waypoints) ? waypoints : []).forEach((wp) => {
     if (!wp || typeof wp.latitude !== 'number' || typeof wp.longitude !== 'number') return;
     const km = distanceToRouteKm(wp, routePoints);
-    const cls = classifyDetour(km);
+    const cls = classifyDetour(km, onrouteKm, detourMaxKm);
     if (cls === 'toofar') return;
     if (cls === 'detour' && !wp.mustSee) return;
     out.push(Object.assign({}, wp, { detourKm: cls === 'detour' ? Math.round(km) : 0 }));
@@ -48,4 +52,19 @@ function filterAndGradeWaypoints(waypoints, routePoints) {
   return out;
 }
 
-module.exports = { haversineKm, distanceToRouteKm, classifyDetour, filterAndGradeWaypoints, ONROUTE_KM, DETOUR_MAX_KM };
+// 里程自适应档位：根据路线总长（米）算走廊采样数、AI 沿途点上限、绕行阈值。
+// 短途<600km 保持现状(7/8/8/50)；中途 600~1500km 放大；长途>1500km 最大档。
+// 采样数按每 ~90km 一个点，封顶 40；短途固定 7。
+function planTier(distanceMeters) {
+  const km = (typeof distanceMeters === 'number' ? distanceMeters : 0) / 1000;
+  if (km < 600) {
+    return { corridorSamples: 7, waypointLimit: 8, onrouteKm: 8, detourMaxKm: 50 };
+  }
+  const samples = Math.min(40, Math.max(8, Math.round(km / 90)));
+  if (km < 1500) {
+    return { corridorSamples: samples, waypointLimit: 12, onrouteKm: 15, detourMaxKm: 100 };
+  }
+  return { corridorSamples: samples, waypointLimit: 20, onrouteKm: 30, detourMaxKm: 200 };
+}
+
+module.exports = { haversineKm, distanceToRouteKm, classifyDetour, filterAndGradeWaypoints, planTier, ONROUTE_KM, DETOUR_MAX_KM };
