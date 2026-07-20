@@ -19,3 +19,6 @@
   width: 100%; box-sizing: border-box; min-height: 400rpx; background: #fff;
   border-radius: 12rpx; padding: 24rpx; font-size: 30rpx; line-height: 1.8;
 }
+.td-share { display: flex; gap: 20rpx; margin-top: 24rpx; }
+.td-share-btn { flex: 1; font-size: 28rpx; background: #e94560; color: #fff; border-radius: 999rpx; }
+.td-share-btn.td-poster { background: #fff; color: #e94560; border: 2rpx solid #e94560; }

@@ -5,12 +5,21 @@ Page({
     photos: [],          // [{ url, caption }]  已换临时链接
     paragraphs: [],      // 正文按 \n\n 分段
     editing: false,
-    editTitle: '', editContent: ''
+    editTitle: '', editContent: '',
+    isVisitor: false,    // true=从分享/扫码进入（访客态，隐藏编辑删除）
+    posterShow: false,   // 海报预览弹层
+    posterImg: ''        // 生成的海报临时路径
   },
 
   onLoad(q) {
-    this.setData({ id: q.id || '' });
-    this.load();
+    // 三种进入：1) scene（扫小程序码，访客）2) id+from=share（好友转发，访客）3) 仅 id（作者自己）
+    const fromShare = q.from === 'share';
+    const scene = q.scene ? decodeURIComponent(q.scene) : '';
+    const id = scene || q.id || '';
+    const isVisitor = !!(scene || fromShare);
+    this.setData({ id, isVisitor });
+    if (isVisitor) this.loadAsVisitor();
+    else this.load();
   },
 
   async load() {
@@ -35,6 +44,36 @@ Page({
       this.setData({ loading: false });
       wx.showToast({ title: '加载失败', icon: 'none' });
     }
+  },
+
+  // 访客态：调云函数拿完整游记（含照片链接），不走数据库直读（照片换链接需管理员权限）
+  async loadAsVisitor() {
+    try {
+      const res = await wx.cloud.callFunction({ name: 'getShareDetail', data: { id: this.data.id } });
+      const r = res.result;
+      if (!r || !r.ok) {
+        this.setData({ loading: false });
+        wx.showModal({ title: '打不开', content: (r && r.msg) || '这篇游记不存在或已被作者删除', showCancel: false });
+        return;
+      }
+      const doc = r.doc;
+      const paragraphs = (doc.content || '').split(/\n\n+/).filter((s) => s.trim());
+      const photos = (doc.photos || []).map((p) => ({ url: p.url || '', caption: p.caption || '' }));
+      this.setData({ doc, photos, paragraphs, loading: false });
+    } catch (e) {
+      console.error('[travelogue-detail] 访客加载失败', e);
+      this.setData({ loading: false });
+      wx.showToast({ title: '加载失败', icon: 'none' });
+    }
+  },
+
+  // 转发给好友/群：卡片带 id&from=share，好友点开走访客态
+  onShareAppMessage() {
+    return {
+      title: (this.data.doc && this.data.doc.title) || '我的摩旅游记',
+      path: '/pages/travelogue-detail/travelogue-detail?id=' + this.data.id + '&from=share',
+      imageUrl: (this.data.photos[0] && this.data.photos[0].url) || ''
+    };
   },
 
   startEdit() { this.setData({ editing: true }); },

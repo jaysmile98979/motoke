@@ -14,9 +14,15 @@
       </view>
     </view>
 
-    <view class="td-actions">
+    <view class="td-actions" wx:if="{{!isVisitor}}">
       <button class="td-btn" bindtap="startEdit">编辑</button>
       <button class="td-btn td-del" bindtap="onDelete">删除</button>
+    </view>
+
+    <!-- 分享区：作者和访客都能再分享 -->
+    <view class="td-share">
+      <button class="td-share-btn" open-type="share">分享给朋友</button>
+      <button class="td-share-btn td-poster" bindtap="onMakePoster">生成海报</button>
     </view>
   </block>
 
