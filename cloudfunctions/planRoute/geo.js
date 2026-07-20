@@ -59,14 +59,16 @@ function filterAndGradeWaypoints(waypoints, routePoints, onrouteKm, detourMaxKm)
 // 中长途跳过——联网搜"目的地攻略"对跨省沿途无帮助，白占 6.5s 预算，省下时间全给 DeepSeek 正文。
 function planTier(distanceMeters) {
   const km = (typeof distanceMeters === 'number' ? distanceMeters : 0) / 1000;
+  // coverEachCounty：是否强制"每个途经县尽量推一个点"。短途/中途途经县少，AI 主观过滤会导致
+  // 分宜这种"没大景点"的县被跳过、沿途空，故强制覆盖；长途途经县多，只挑重点、不硬凑。
   if (km < 600) {
-    return { corridorSamples: 7, waypointLimit: 8, onrouteKm: 8, detourMaxKm: 50, useGuide: true };
+    return { corridorSamples: 7, waypointLimit: 8, onrouteKm: 8, detourMaxKm: 50, useGuide: true, coverEachCounty: true };
   }
   const samples = Math.min(20, Math.max(8, Math.round(km / 90)));
   if (km < 1500) {
-    return { corridorSamples: samples, waypointLimit: 12, onrouteKm: 15, detourMaxKm: 100, useGuide: false };
+    return { corridorSamples: samples, waypointLimit: 12, onrouteKm: 15, detourMaxKm: 100, useGuide: false, coverEachCounty: true };
   }
-  return { corridorSamples: samples, waypointLimit: 20, onrouteKm: 30, detourMaxKm: 200, useGuide: false };
+  return { corridorSamples: samples, waypointLimit: 20, onrouteKm: 30, detourMaxKm: 200, useGuide: false, coverEachCounty: false };
 }
 
 // 分批并发执行：把 items 按 limit 大小分批，逐批 await，控制瞬时并发（防高德 QPS 限流）。

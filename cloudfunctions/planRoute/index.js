@@ -91,6 +91,10 @@ async function buildDestPackage(destName, originCity, cityCenter, corridor, budg
     ? await withTimeout(gatherGuide(destName, originCity), Math.min(6500, budgetMs), '')
     : '';
   const corridorText = (Array.isArray(corridor) && corridor.length) ? corridor.join('、') : '';
+  // 短途/中途：途经县少，强制每个县尽量给一个点，别让"没大景点"的县(如分宜)被跳过导致沿途空。
+  const coverClause = (!tier || tier.coverEachCounty !== false)
+    ? '【务必覆盖】对上面"实际途经区县"里的每一个县/区，都尽量推荐一个当地代表性的点——哪怕是小众古村、地方小吃、老街，也不要因为它"没有大牌景点"就整个跳过这个县，保证沿途每一段都有内容；'
+    : '';
 
   const prompt =
     '你是骑行中国多年的资深摩旅领队，熟悉各地人文与自然景观、地道美食。' +
@@ -104,6 +108,7 @@ async function buildDestPackage(destName, originCity, cityCenter, corridor, budg
     '"events":[{"name":"活动名","desc":"简介+时间(30字内)","date":"YYYY-MM或时间描述"}]}。' +
     'waypoints 是出发地到目的地之间、路上顺道能停的古镇/观景台/地道馆子(带 city 便于定位)，最多' + wpLimit + '个；' +
     '【重要】waypoints 必须落在或紧贴上面给出的“实际途经区县”，不要推荐离这条路很远、需要专门大幅绕道的点；' +
+    coverClause +
     '如果这是一条跨多省的长途路线，请沿途均匀分布推荐点，覆盖各个途经省市，不要只集中在起点或终点附近；' +
     'mustSee 字段：只有当这个点是当地公认招牌/必看、值得为它专门绕一小段路时才填 true，普通顺路点填 false；' +
     'experiences 是到达目的地后值得体验的人文/自然景点、招牌体验(如温泉/演出)，最多6个；' +
