@@ -1,0 +1,9 @@
+{
+  "name": "getShareDetail",
+  "version": "1.0.0",
+  "description": "访客读完整游记：管理员权限读 doc + 换照片临时链接（绕过免费版云存储权限）",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}
