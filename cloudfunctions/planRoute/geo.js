@@ -55,16 +55,18 @@ function filterAndGradeWaypoints(waypoints, routePoints, onrouteKm, detourMaxKm)
 // 里程自适应档位：根据路线总长（米）算走廊采样数、AI 沿途点上限、绕行阈值。
 // 短途<600km 保持现状(7/8/8/50)；中途 600~1500km 放大；长途>1500km 最大档。
 // 采样数按每 ~90km 一个点，封顶 40；短途固定 7。
+// useGuide：是否调智谱联网攻略。短途<600km 调（搜目的地攻略有用）；
+// 中长途跳过——联网搜"目的地攻略"对跨省沿途无帮助，白占 6.5s 预算，省下时间全给 DeepSeek 正文。
 function planTier(distanceMeters) {
   const km = (typeof distanceMeters === 'number' ? distanceMeters : 0) / 1000;
   if (km < 600) {
-    return { corridorSamples: 7, waypointLimit: 8, onrouteKm: 8, detourMaxKm: 50 };
+    return { corridorSamples: 7, waypointLimit: 8, onrouteKm: 8, detourMaxKm: 50, useGuide: true };
   }
   const samples = Math.min(20, Math.max(8, Math.round(km / 90)));
   if (km < 1500) {
-    return { corridorSamples: samples, waypointLimit: 12, onrouteKm: 15, detourMaxKm: 100 };
+    return { corridorSamples: samples, waypointLimit: 12, onrouteKm: 15, detourMaxKm: 100, useGuide: false };
   }
-  return { corridorSamples: samples, waypointLimit: 20, onrouteKm: 30, detourMaxKm: 200 };
+  return { corridorSamples: samples, waypointLimit: 20, onrouteKm: 30, detourMaxKm: 200, useGuide: false };
 }
 
 // 分批并发执行：把 items 按 limit 大小分批，逐批 await，控制瞬时并发（防高德 QPS 限流）。

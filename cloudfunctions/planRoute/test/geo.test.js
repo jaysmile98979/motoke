@@ -103,6 +103,7 @@ run('planTier 短途现状', () => {
   assert.strictEqual(t.waypointLimit, 8);
   assert.strictEqual(t.onrouteKm, 8);
   assert.strictEqual(t.detourMaxKm, 50);
+  assert.strictEqual(t.useGuide, true, '短途应调联网攻略');
 });
 
 // 13. planTier：中途（600~1500km）放大
@@ -112,6 +113,7 @@ run('planTier 中途放大', () => {
   assert.strictEqual(t.onrouteKm, 15);
   assert.strictEqual(t.detourMaxKm, 100);
   assert.ok(t.corridorSamples > 7, '采样应随里程放大, 实际 ' + t.corridorSamples);
+  assert.strictEqual(t.useGuide, false, '中长途跳过联网攻略，省时给AI正文');
 });
 
 // 14. planTier：长途（>1500km，如新疆）最大档，采样封顶 20（降密度省时防限流）
@@ -122,6 +124,7 @@ run('planTier 长途最大档', () => {
   assert.strictEqual(t.detourMaxKm, 200);
   assert.ok(t.corridorSamples <= 20, '采样上限20(长途降密度省时防限流), 实际 ' + t.corridorSamples);
   assert.ok(t.corridorSamples >= 15, '长途采样应较大, 实际 ' + t.corridorSamples);
+  assert.strictEqual(t.useGuide, false, '长途跳过联网攻略，省时给AI正文');
 });
 
 // 15. classifyDetour：可传自定义阈值（长途 30/200）

@@ -84,8 +84,12 @@ async function resolveCoord(name, cityHint, cityCenter) {
 // 返回 { comment, waypoints[], experiences[], food[], events[] }；失败各字段降级为空。
 async function buildDestPackage(destName, originCity, cityCenter, corridor, budgetMs, tier) {
   const wpLimit = (tier && tier.waypointLimit) || 8;
+  const useGuide = !tier || tier.useGuide !== false; // 默认调；中长途 tier.useGuide=false 时跳过
   // 智谱联网搜攻略是增强项，最多等 6.5s；慢了就直接退化为空串。
-  const guide = await withTimeout(gatherGuide(destName, originCity), Math.min(6500, budgetMs), '');
+  // 长途跳过：搜"目的地攻略"对跨省沿途无用、白占预算，省下的时间全给 DeepSeek 正文。
+  const guide = useGuide
+    ? await withTimeout(gatherGuide(destName, originCity), Math.min(6500, budgetMs), '')
+    : '';
   const corridorText = (Array.isArray(corridor) && corridor.length) ? corridor.join('、') : '';
 
   const prompt =
@@ -106,9 +110,12 @@ async function buildDestPackage(destName, originCity, cityCenter, corridor, budg
     'food 最多4个；events 只列近期真实活动(没有就空数组)。' +
     '如果途经区县资料为空或不足，也尽量用经验知识给出合理的顺路点。只给真实存在的地名。';
 
+  // AI 正文超时：短途给 budgetMs-9000（联网占了时间）；长途跳过联网，把省下的时间还给正文（budgetMs-3000）。
+  // 封顶 28s（长途 budgetMs=30000 → 27s），不再用 20s 封顶把长途的加时削回去。
+  const aiBudget = useGuide ? (budgetMs - 9000) : (budgetMs - 3000);
   let merged = await withTimeout(
     askJson(prompt, JSON.stringify({ 出发地: originCity || '', 目的地: destName, 途经区县: corridorText, 联网攻略资料: guide || '' })),
-    Math.min(14000, Math.max(0, budgetMs - 9000)),
+    Math.min(28000, Math.max(0, aiBudget)),
     null
   ) || blankDestPackage();
 
