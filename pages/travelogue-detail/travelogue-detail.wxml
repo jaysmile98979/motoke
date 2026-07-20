@@ -37,8 +37,8 @@
     </view>
   </block>
 
-  <!-- 海报画布（离屏，隐藏在视口外） -->
-  <canvas type="2d" id="posterCanvas" class="poster-canvas"></canvas>
+  <!-- 海报画布（离屏，仅生成海报期间渲染，避免 fixed canvas 挡住编辑态输入焦点） -->
+  <canvas type="2d" id="posterCanvas" class="poster-canvas" wx:if="{{posterBusy}}"></canvas>
 
   <!-- 海报预览弹层 -->
   <view class="poster-mask" wx:if="{{posterShow}}" bindtap="closePoster">

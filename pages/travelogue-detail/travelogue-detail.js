@@ -7,6 +7,7 @@ Page({
     editing: false,
     editTitle: '', editContent: '',
     isVisitor: false,    // true=从分享/扫码进入（访客态，隐藏编辑删除）
+    posterBusy: false,   // 正在生成海报（此时才渲染离屏 canvas，平时不渲染以免挡输入焦点）
     posterShow: false,   // 海报预览弹层
     posterImg: ''        // 生成的海报临时路径
   },
@@ -82,6 +83,9 @@ Page({
   // 生成海报：封面明信片（首图/渐变 + 标题 + 目的地 + 小程序码/占位 + 扫码提示）
   async onMakePoster() {
     wx.showLoading({ title: '生成海报中…', mask: true });
+    // 先渲染离屏 canvas（平时不渲染，避免挡住编辑态输入焦点），等一帧确保节点就绪
+    this.setData({ posterBusy: true });
+    await new Promise((r) => setTimeout(r, 50));
     try {
       // 1. 取小程序码（失败→noQR 占位降级）
       let qrPath = '';
@@ -108,6 +112,9 @@ Page({
       console.error('[poster] 生成失败', e);
       wx.hideLoading();
       wx.showToast({ title: '海报生成失败，请重试', icon: 'none' });
+    } finally {
+      // 画完撤掉离屏 canvas（预览用的是导出的图片，不再需要 canvas 常驻）
+      this.setData({ posterBusy: false });
     }
   },
 
