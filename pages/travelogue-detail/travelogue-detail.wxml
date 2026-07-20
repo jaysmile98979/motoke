@@ -36,4 +36,19 @@
       <button class="td-btn" bindtap="cancelEdit">取消</button>
     </view>
   </block>
+
+  <!-- 海报画布（离屏，隐藏在视口外） -->
+  <canvas type="2d" id="posterCanvas" class="poster-canvas"></canvas>
+
+  <!-- 海报预览弹层 -->
+  <view class="poster-mask" wx:if="{{posterShow}}" bindtap="closePoster">
+    <view class="poster-box" catchtap="noop">
+      <image class="poster-preview" wx:if="{{posterImg}}" src="{{posterImg}}" mode="widthFix"></image>
+      <view class="poster-tip">长按图片或点下方按钮保存，再发朋友圈</view>
+      <view class="poster-actions">
+        <button class="poster-save" bindtap="onSavePoster">保存到相册</button>
+        <button class="poster-close" bindtap="closePoster">关闭</button>
+      </view>
+    </view>
+  </view>
 </view>

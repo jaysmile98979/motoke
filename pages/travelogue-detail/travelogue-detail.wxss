@@ -22,3 +22,12 @@
 .td-share { display: flex; gap: 20rpx; margin-top: 24rpx; }
 .td-share-btn { flex: 1; font-size: 28rpx; background: #e94560; color: #fff; border-radius: 999rpx; }
 .td-share-btn.td-poster { background: #fff; color: #e94560; border: 2rpx solid #e94560; }
+/* canvas 藏到视口外（不能 display:none，否则取不到绘图上下文） */
+.poster-canvas { position: fixed; left: -9999rpx; top: 0; width: 750rpx; height: 1100rpx; }
+.poster-mask { position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 100; display: flex; align-items: center; justify-content: center; }
+.poster-box { width: 84%; background: #fff; border-radius: 20rpx; padding: 24rpx; }
+.poster-preview { width: 100%; border-radius: 12rpx; display: block; }
+.poster-tip { font-size: 24rpx; color: #8a8a8e; text-align: center; margin: 16rpx 0; }
+.poster-actions { display: flex; gap: 20rpx; }
+.poster-save { flex: 1; font-size: 28rpx; background: #e94560; color: #fff; border-radius: 999rpx; }
+.poster-close { flex: 1; font-size: 28rpx; background: #f0f0f2; color: #333; border-radius: 999rpx; }

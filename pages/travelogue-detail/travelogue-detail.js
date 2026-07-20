@@ -76,6 +76,158 @@ Page({
     };
   },
 
+  noop() {},
+  closePoster() { this.setData({ posterShow: false }); },
+
+  // 生成海报：封面明信片（首图/渐变 + 标题 + 目的地 + 小程序码/占位 + 扫码提示）
+  async onMakePoster() {
+    wx.showLoading({ title: '生成海报中…', mask: true });
+    try {
+      // 1. 取小程序码（失败→noQR 占位降级）
+      let qrPath = '';
+      try {
+        const qr = await wx.cloud.callFunction({ name: 'genQRCode', data: { id: this.data.id } });
+        if (qr.result && qr.result.ok) {
+          const u = await wx.cloud.getTempFileURL({ fileList: [qr.result.fileID] });
+          const url = u.fileList[0] && u.fileList[0].status === 0 ? u.fileList[0].tempFileURL : '';
+          if (url) qrPath = await this.downloadImage(url);
+        }
+      } catch (e) { /* 未发布等：noQR 降级 */ }
+
+      // 2. 首图（有则下载，无则画渐变）
+      let coverPath = '';
+      if (this.data.photos[0] && this.data.photos[0].url) {
+        try { coverPath = await this.downloadImage(this.data.photos[0].url); } catch (e) { coverPath = ''; }
+      }
+
+      // 3. 画
+      const img = await this.drawPoster({ coverPath, qrPath });
+      wx.hideLoading();
+      this.setData({ posterShow: true, posterImg: img });
+    } catch (e) {
+      console.error('[poster] 生成失败', e);
+      wx.hideLoading();
+      wx.showToast({ title: '海报生成失败，请重试', icon: 'none' });
+    }
+  },
+
+  // 下载网络图为本地临时路径（canvas 只能画本地图）
+  downloadImage(url) {
+    return new Promise((resolve, reject) => {
+      wx.getImageInfo({ src: url, success: (r) => resolve(r.path), fail: reject });
+    });
+  },
+
+  // canvas 2D 绘制海报，返回临时文件路径
+  drawPoster({ coverPath, qrPath }) {
+    const W = 750, H = 1100;
+    const doc = this.data.doc || {};
+    const self = this;
+    return new Promise((resolve, reject) => {
+      const q = wx.createSelectorQuery().in(this);
+      q.select('#posterCanvas').fields({ node: true, size: true }).exec((res) => {
+        if (!res[0] || !res[0].node) { reject(new Error('canvas 未就绪')); return; }
+        const canvas = res[0].node;
+        const dpr = (wx.getSystemInfoSync().pixelRatio) || 2;
+        canvas.width = W * dpr;
+        canvas.height = H * dpr;
+        const ctx = canvas.getContext('2d');
+        ctx.scale(dpr, dpr);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, W, H);
+
+        function finishText() {
+          ctx.fillStyle = '#8a8a8e';
+          ctx.font = '26px sans-serif';
+          ctx.fillText('扫码看完整游记 · 摩旅', 40, H - 60);
+          wx.canvasToTempFilePath({ canvas, success: (r) => resolve(r.tempFilePath), fail: reject });
+        }
+        function drawQrPlaceholder(qx, qy, qrSize) {
+          ctx.fillStyle = '#f0f0f2';
+          ctx.fillRect(qx, qy, qrSize, qrSize);
+          ctx.fillStyle = '#b0b0b5';
+          ctx.font = '20px sans-serif';
+          ctx.fillText('小程序发布后', qx + 20, qy + 70);
+          ctx.fillText('显示扫码', qx + 36, qy + 100);
+        }
+        function drawRest() {
+          ctx.fillStyle = '#1a1a2e';
+          ctx.font = 'bold 40px sans-serif';
+          ctx.fillText(self._ellipsis(ctx, doc.title || '我的摩旅', 640), 40, 620);
+          ctx.fillStyle = '#8a8a8e';
+          ctx.font = '26px sans-serif';
+          ctx.fillText('📍 ' + (doc.destName || ''), 40, 675);
+          const qrSize = 160, qx = W - qrSize - 40, qy = H - qrSize - 90;
+          if (qrPath) {
+            const qi = canvas.createImage();
+            qi.onload = () => { ctx.drawImage(qi, qx, qy, qrSize, qrSize); finishText(); };
+            qi.onerror = () => { drawQrPlaceholder(qx, qy, qrSize); finishText(); };
+            qi.src = qrPath;
+          } else {
+            drawQrPlaceholder(qx, qy, qrSize);
+            finishText();
+          }
+        }
+
+        if (coverPath) {
+          const ci = canvas.createImage();
+          ci.onload = () => {
+            const tw = 750, th = 560;
+            const scale = Math.max(tw / ci.width, th / ci.height);
+            const dw = ci.width * scale, dh = ci.height * scale;
+            ctx.save();
+            ctx.beginPath(); ctx.rect(0, 0, tw, th); ctx.clip();
+            ctx.drawImage(ci, (tw - dw) / 2, (th - dh) / 2, dw, dh);
+            ctx.restore();
+            drawRest();
+          };
+          ci.onerror = () => { self._drawGradientCover(ctx, doc); drawRest(); };
+          ci.src = coverPath;
+        } else {
+          self._drawGradientCover(ctx, doc);
+          drawRest();
+        }
+      });
+    });
+  },
+
+  // 无照片时的渐变封面
+  _drawGradientCover(ctx, doc) {
+    const g = ctx.createLinearGradient(0, 0, 750, 560);
+    g.addColorStop(0, '#3a7bd5'); g.addColorStop(1, '#3a9e6e');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 750, 560);
+    ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    ctx.font = 'bold 56px sans-serif';
+    ctx.fillText(doc.destName || '摩旅', 40, 300);
+  },
+
+  // 文字超宽截断加省略号
+  _ellipsis(ctx, text, maxWidth) {
+    let t = text;
+    while (t.length && ctx.measureText(t).width > maxWidth) t = t.slice(0, -1);
+    return t.length < text.length ? t.slice(0, -1) + '…' : t;
+  },
+
+  // 保存海报到相册
+  onSavePoster() {
+    if (!this.data.posterImg) return;
+    wx.saveImageToPhotosAlbum({
+      filePath: this.data.posterImg,
+      success: () => wx.showToast({ title: '已保存到相册', icon: 'success' }),
+      fail: (e) => {
+        if (/auth|deny/i.test(e.errMsg || '')) {
+          wx.showModal({
+            title: '需要相册权限', content: '请在设置里开启保存到相册', confirmText: '去设置',
+            success: (m) => { if (m.confirm) wx.openSetting(); }
+          });
+        } else {
+          wx.showToast({ title: '保存失败', icon: 'none' });
+        }
+      }
+    });
+  },
+
   startEdit() { this.setData({ editing: true }); },
   cancelEdit() { this.setData({ editing: false, editTitle: this.data.doc.title, editContent: this.data.doc.content }); },
   onTitleInput(e) { this.setData({ editTitle: e.detail.value }); },
