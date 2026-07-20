@@ -5,7 +5,7 @@ Page({
     photos: [],          // [{ url, caption }]  已换临时链接
     paragraphs: [],      // 正文按 \n\n 分段
     editing: false,
-    editTitle: '', editContent: '',
+    initTitle: '', initContent: '',  // 仅编辑态输入框初值；实时值存 this._editTitle/_editContent
     isVisitor: false,    // true=从分享/扫码进入（访客态，隐藏编辑删除）
     posterBusy: false,   // 正在生成海报（此时才渲染离屏 canvas，平时不渲染以免挡输入焦点）
     posterShow: false,   // 海报预览弹层
@@ -235,14 +235,20 @@ Page({
     });
   },
 
-  startEdit() { this.setData({ editing: true }); },
-  cancelEdit() { this.setData({ editing: false, editTitle: this.data.doc.title, editContent: this.data.doc.content }); },
-  onTitleInput(e) { this.setData({ editTitle: e.detail.value }); },
-  onContentInput(e) { this.setData({ editContent: e.detail.value }); },
+  // 进入编辑态：把初值设进 initXxx（只用于输入框首次显示），实时输入值存 this._xxx（不 setData，避免快速打字丢字）
+  startEdit() {
+    this._editTitle = this.data.doc.title;
+    this._editContent = this.data.doc.content;
+    this.setData({ editing: true, initTitle: this.data.doc.title, initContent: this.data.doc.content });
+  },
+  cancelEdit() { this.setData({ editing: false }); },
+  // 输入过程只暂存到普通变量，不 setData 回写 value（受控回写会和快速输入打架导致丢字）
+  onTitleInput(e) { this._editTitle = e.detail.value; },
+  onContentInput(e) { this._editContent = e.detail.value; },
 
   async saveEdit() {
-    const title = this.data.editTitle.trim();
-    const content = this.data.editContent.trim();
+    const title = (this._editTitle || '').trim();
+    const content = (this._editContent || '').trim();
     if (!title || !content) { wx.showToast({ title: '标题和正文不能为空', icon: 'none' }); return; }
     try {
       const db = wx.cloud.database();
