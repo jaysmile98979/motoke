@@ -1,0 +1,9 @@
+{
+  "name": "genQRCode",
+  "version": "1.0.0",
+  "description": "生成带游记id的小程序码（getUnlimitedQRCode），存云存储返回fileID；未发布时失败降级",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}
