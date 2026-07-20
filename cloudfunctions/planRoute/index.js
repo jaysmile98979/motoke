@@ -93,7 +93,10 @@ async function buildDestPackage(destName, originCity, cityCenter, corridor, budg
   const corridorText = (Array.isArray(corridor) && corridor.length) ? corridor.join('、') : '';
   // 短途/中途：途经县少，强制每个县尽量给一个点，别让"没大景点"的县(如分宜)被跳过导致沿途空。
   const coverClause = (!tier || tier.coverEachCounty !== false)
-    ? '【务必覆盖】对上面"实际途经区县"里的每一个县/区，都尽量推荐一个当地代表性的点——哪怕是小众古村、地方小吃、老街，也不要因为它"没有大牌景点"就整个跳过这个县，保证沿途每一段都有内容；'
+    ? '【务必覆盖】对上面"实际途经区县"里的每一个县/区，都尽量推荐一个当地代表性的点——哪怕是小众古村、地方小吃、老街，也不要因为它"没有大牌景点"就整个跳过这个县，保证沿途每一段都有内容；' +
+      '【禁止充数】name 必须是具体的景点/古村/古镇/老街/寺庙/湖库/馆子或特色菜名，' +
+      '严禁用"XX县城""XX市区""XX县""XX区"这类行政地名或行政中心来凑数——那不是"值得停的点"；' +
+      '如果一个县你确实想不出具体的点，就去挖它的历史人文遗迹、地方特色美食、乡野风景，也不要退回行政地名；'
     : '';
 
   const prompt =
@@ -212,6 +215,7 @@ async function buildCorridor(points, sampleCount) {
     const nm = g.district || g.city;
     if (nm && names.indexOf(nm) === -1) names.push(nm);
   });
+  console.log('[corridor] 采样', samples.length, '点，认出途经区县:', names.join('、') || '(空)');
   return names;
 }
 
