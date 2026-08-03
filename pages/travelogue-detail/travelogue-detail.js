@@ -5,7 +5,7 @@ Page({
     photos: [],          // [{ url, caption }]  已换临时链接
     paragraphs: [],      // 正文按 \n\n 分段
     editing: false,
-    initTitle: '', initContent: '',
+    editTitle: '', editContent: '',   // 编辑态输入框绑定值（受控）；实时值也存 this._editXxx
     isVisitor: false,    // true=从分享/扫码进入（访客态，隐藏编辑删除）
     posterBusy: false,   // 正在生成海报（此时才渲染离屏 canvas，平时不渲染以免挡输入焦点）
     posterShow: false,   // 海报预览弹层
@@ -238,11 +238,19 @@ Page({
   startEdit() {
     this._editTitle = this.data.doc.title;
     this._editContent = this.data.doc.content;
-    this.setData({ editing: true });
+    // 进入编辑态时一次性同步初始值（wx:if 切换创建 textarea 时 value 取这里的最新值）
+    this.setData({ editing: true, editTitle: this.data.doc.title, editContent: this.data.doc.content });
   },
   cancelEdit() { this.setData({ editing: false }); },
-  onTitleInput(e) { this._editTitle = e.detail.value; },
-  onContentInput(e) { this._editContent = e.detail.value; },
+  onTitleInput(e) {
+    this._editTitle = e.detail.value;
+    this.setData({ editTitle: e.detail.value });
+  },
+  onContentInput(e) {
+    this._editContent = e.detail.value;
+    // 受控同步：textarea 的 value 与 data.editContent 保持一致，避免框架用旧值回写覆盖输入
+    this.setData({ editContent: e.detail.value });
+  },
 
   async saveEdit() {
     const title = (this._editTitle || '').trim();
