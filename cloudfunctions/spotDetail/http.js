@@ -8,6 +8,11 @@ function httpGet(urlStr, timeoutMs = 7000) {
       let data = '';
       res.on('data', (c) => (data += c));
       res.on('end', () => {
+        // 非 2xx 一律按错误处理（DeepSeek 的 401/402/429/503 必须暴露出来，不能静默当成功）
+        if (res.statusCode < 200 || res.statusCode >= 300) {
+          reject(new Error(`HTTP ${res.statusCode}: ${data.slice(0, 300)}`));
+          return;
+        }
         try { resolve(JSON.parse(data)); }
         catch (e) { reject(new Error('返回非JSON: ' + data.slice(0, 200))); }
       });
@@ -33,6 +38,10 @@ function httpPostJson(urlStr, body, headers = {}, timeoutMs = 18000) {
       let data = '';
       res.on('data', (c) => (data += c));
       res.on('end', () => {
+        if (res.statusCode < 200 || res.statusCode >= 300) {
+          reject(new Error(`HTTP ${res.statusCode}: ${data.slice(0, 300)}`));
+          return;
+        }
         try { resolve(JSON.parse(data)); }
         catch (e) { reject(new Error('返回非JSON: ' + data.slice(0, 200))); }
       });

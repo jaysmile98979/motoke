@@ -2,9 +2,9 @@
 // 三源合成：DeepSeek知识库 + 智谱联网攻略 + 高德坐标核实
 // 60s 云函数限制下的原则：AI推荐为主，但所有外部源都限时，超时就降级返回路线。
 const { geocode, driving, around, regeo } = require('./amap.js');
-const { askJson } = require('./deepseek.js');
+const { askJson, getLastFailReason, setLastFailReason } = require('./deepseek.js');
 const { gatherGuide } = require('./search.js');
-const { filterAndGradeWaypoints, planTier, mapLimit } = require('./geo.js');
+const { filterAndGradeWaypoints, planTier, mapLimit, haversineKm } = require('./geo.js');
 const { checkNoRide } = require('./noRide.js');
 
 // 高德驾车策略：产出 3 条差异化路线。摩托不能上高速，默认都避开高速。
@@ -59,13 +59,30 @@ function normalizeEvent(event = {}) {
   };
 }
 
-// 沿路等距采样几个点，用来搜周边 POI（避免每个点都搜，控制调用量）
+// 沿路按累计里程等距采样（而非按索引等距）：
+// 高德 polyline 点密度不均（城市/弯道密、直道疏），按索引等距会导致
+// 中段直道（跨区县路段）采样点稀疏、走廊漏掉实际途经区县。
+// 按里程等距保证采样点地理上均匀覆盖全程；保留首尾（起终点必须精确）。
 function samplePoints(points, count) {
-  if (points.length <= count) return points;
-  const step = Math.floor(points.length / count);
-  const out = [];
-  for (let i = step; i < points.length - step; i += step) out.push(points[i]);
-  return out.slice(0, count);
+  if (!Array.isArray(points) || points.length <= count || count < 2) return points;
+  // 累计里程（公里），dist[i] = 从起点到 points[i] 的路线里程
+  const dist = [0];
+  let total = 0;
+  for (let i = 1; i < points.length; i++) {
+    total += haversineKm(points[i - 1], points[i]);
+    dist.push(total);
+  }
+  if (total <= 0) return points; // 全部同点的退化场景：原样返回
+  const out = [points[0]];
+  const target = total / (count - 1);
+  let cursor = 1;
+  for (let i = 1; i < count - 1; i++) {
+    const want = i * target;
+    while (cursor < dist.length - 1 && dist[cursor] < want) cursor++;
+    out.push(points[cursor]);
+  }
+  out.push(points[points.length - 1]);
+  return out;
 }
 
 function dedupeByName(list) {
@@ -118,10 +135,10 @@ async function resolveCoord(name, cityHint, cityCenter) {
 async function buildDestPackage(destName, originCity, cityCenter, corridor, budgetMs, tier) {
   const wpLimit = (tier && tier.waypointLimit) || 8;
   const useGuide = !tier || tier.useGuide !== false; // 默认调；中长途 tier.useGuide=false 时跳过
-  // 智谱联网搜攻略是增强项，最多等 6.5s；慢了就直接退化为空串。
+  // 智谱联网搜攻略是增强项，最多等 3s；慢了就直接退化为空串（省时间给 DeepSeek 正文）。
   // 长途跳过：搜"目的地攻略"对跨省沿途无用、白占预算，省下的时间全给 DeepSeek 正文。
   const guide = useGuide
-    ? await withTimeout(gatherGuide(destName, originCity), Math.min(6500, budgetMs), '')
+    ? await withTimeout(gatherGuide(destName, originCity), Math.min(3000, budgetMs), '')
     : '';
   const corridorText = (Array.isArray(corridor) && corridor.length) ? corridor.join('、') : '';
   // 短途/中途：途经县少，强制每个县尽量给一个点，别让"没大景点"的县(如分宜)被跳过导致沿途空。
@@ -147,21 +164,26 @@ async function buildDestPackage(destName, originCity, cityCenter, corridor, budg
     coverClause +
     '如果这是一条跨多省的长途路线，请沿途均匀分布推荐点，覆盖各个途经省市，不要只集中在起点或终点附近；' +
     'mustSee 字段：只有当这个点是当地公认招牌/必看、值得为它专门绕一小段路时才填 true，普通顺路点填 false；' +
-    'experiences 是到达目的地后值得体验的人文/自然景点、招牌体验(如温泉/演出)，最多6个；' +
-    'food 最多4个；events 只列近期真实活动(没有就空数组)。' +
+    'experiences 是到达目的地后值得体验的人文/自然景点、招牌体验(如温泉/演出)，最多5个；' +
+    'food 最多3个；events 只列近期真实活动(没有就空数组)。' +
     '如果途经区县资料为空或不足，也尽量用经验知识给出合理的顺路点。只给真实存在的地名。';
 
-  // AI 正文超时：短途给 budgetMs-9000（联网占了时间）；长途跳过联网，把省下的时间还给正文（budgetMs-3000）。
-  // 封顶 28s（长途 budgetMs=30000 → 27s），不再用 20s 封顶把长途的加时削回去。
-  const aiBudget = useGuide ? (budgetMs - 9000) : (budgetMs - 3000);
+  // AI 正文超时：短途给 budgetMs-3000（联网占了 3s）；长途跳过联网，把省下的时间还给正文（budgetMs-3000）。
+  // 封顶 32s：总预算 4+6+8.8+3+30≈52s < 60s（云端 DeepSeek 长输出实测需 25-30s）。
+  const aiBudget = budgetMs - 3000;
   let merged = await withTimeout(
     askJson(prompt, JSON.stringify({ 出发地: originCity || '', 目的地: destName, 途经区县: corridorText, 联网攻略资料: guide || '' })),
-    Math.min(28000, Math.max(0, aiBudget)),
+    Math.min(32000, Math.max(0, aiBudget)),
     null
   ) || blankDestPackage();
 
   // DeepSeek 慢/失败时也要给用户基础内容，不能只剩起点终点。
+  // aiGenerated：true=AI 真正产出了推荐内容；false=走了本地兜底（前端据此提示"AI 暂不可用"）。
+  let aiGenerated = true;
   if (asArray(merged.waypoints).length === 0 && asArray(merged.experiences).length === 0 && asArray(merged.food).length === 0) {
+    aiGenerated = false;
+    // askJson 本身没报错（超时/解析失败）但内容全空 → 模型未按 schema 输出，记一个可读原因
+    if (!getLastFailReason()) setLastFailReason('AI 返回了空内容（模型未按指定 JSON 格式输出）');
     if (/明月山/.test(destName)) {
       merged = {
         comment: '赣西山水线，适合走走停停，到达后泡温泉看演出。',
@@ -222,8 +244,8 @@ async function buildDestPackage(destName, originCity, cityCenter, corridor, budg
 
   const [waypoints, experiences, food] = await Promise.all([
     resolveList(merged.waypoints, '', wpLimit, true),
-    resolveList(merged.experiences, 'scenery', 6, false),
-    resolveList(merged.food, 'food', 4, false)
+    resolveList(merged.experiences, 'scenery', 5, false),
+    resolveList(merged.food, 'food', 3, false)
   ]);
 
   return {
@@ -231,7 +253,10 @@ async function buildDestPackage(destName, originCity, cityCenter, corridor, budg
     waypoints,
     experiences,
     food,
-    events: asArray(merged.events).slice(0, 4)
+    events: asArray(merged.events).slice(0, 3),
+    aiGenerated,
+    // AI 失败时的具体原因（脱敏），随返回带给前端展示
+    aiFailReason: aiGenerated ? '' : getLastFailReason()
   };
 }
 
@@ -267,6 +292,7 @@ async function gatherGasStations(route) {
 }
 
 async function main(event = {}) {
+  const t0 = Date.now();
   const normalized = normalizeEvent(event);
   const origin = normalized.origin;
   const destName = normalized.destName;
@@ -275,16 +301,16 @@ async function main(event = {}) {
   if (destName.length < 2 || destName.length > 60) return { ok: false, msg: '目的地名称需为 2-60 个字' };
   if (event.destLoc && !destLoc) return { ok: false, msg: '目的地坐标无效，请重新选择目的地' };
   try {
-    // 1. 目的地坐标
+    // 1. 目的地坐标（4s 够，通常 1-2s 返回；省 2s 给 AI）
     let dest = destLoc;
-    if (!dest) dest = await withTimeout(geocode(destName), 6000, null);
+    if (!dest) dest = await withTimeout(geocode(destName), 4000, null);
     if (!dest) return { ok: false, msg: '无法识别目的地：' + destName };
 
     const originCity = normalized.originCity;
 
-    // 2. 先算路线（多策略并行），走廊和 AI 推荐都要基于真实路线
+    // 2. 先算路线（多策略并行，6s 够），走廊和 AI 推荐都要基于真实路线
     const planned = await Promise.all(STRATEGIES.map(async (s) => {
-      const r = await withTimeout(driving(origin, dest, s.code), 7000, null);
+      const r = await withTimeout(driving(origin, dest, s.code), 6000, null);
       return (r && r.points.length) ? Object.assign(r, { title: s.title }) : null;
     }));
 
@@ -308,8 +334,9 @@ async function main(event = {}) {
     const noRideWarning = checkNoRide(corridor);
 
     // 4.【目的地级】AI 推荐包（喂真路走廊，限时）+【路线级】高德加油站（限时），并发
+    // budgetMs=33000：总预算 4+6+8.8+3+30≈52s，确保不超 60s 云函数上限。
     const [destPkg, gasPerRoute] = await Promise.all([
-      withTimeout(buildDestPackage(destName, originCity, dest, corridor, 30000, tier), 38000, blankDestPackage()),
+      withTimeout(buildDestPackage(destName, originCity, dest, corridor, 33000, tier), 37000, blankDestPackage()),
       withTimeout(Promise.all(rawRoutes.map((r) => withTimeout(gatherGasStations(r), 4000, []))), 5000, rawRoutes.map(() => []))
     ]);
 
@@ -333,7 +360,12 @@ async function main(event = {}) {
       };
     });
 
-    return { ok: true, dest, routes };
+    // 5.5 AI 内容可用性标记：buildDestPackage 走了本地兜底（DeepSeek 失败/超时/全空）即标记，
+    // 前端据此显示"AI 推荐暂不可用"提示；aiFallbackReason 给出具体失败原因（环境变量/HTTP 错误等）。
+    const aiFallback = destPkg.aiGenerated === false;
+
+    console.log('[planRoute] 完成，总耗时', Date.now() - t0, 'ms，aiFallback:', aiFallback);
+    return { ok: true, dest, routes, aiFallback, aiFallbackReason: destPkg.aiFailReason || '' };
   } catch (e) {
     console.error('[planRoute] 出错', e);
     return { ok: false, msg: e.message };

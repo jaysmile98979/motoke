@@ -58,6 +58,50 @@ pending.push(run('main 非法入参快速返回', async () => {
   assert.ok(/起点坐标无效/.test(r.msg));
 }));
 
+// ============ samplePoints：按累计里程等距采样 ============
+// 造一条沿纬线向东的路线（每点 +0.01° 经度，约 1km 步长），共 100 点 ≈ 100km。
+function mkEwLine(n, stepDeg = 0.01, baseLat = 30) {
+  const pts = [];
+  for (let i = 0; i < n; i++) pts.push({ latitude: baseLat, longitude: 114 + i * stepDeg });
+  return pts;
+}
+
+run('samplePoints 点数不足时原样返回', () => {
+  const pts = mkEwLine(3);
+  assert.strictEqual(_test.samplePoints(pts, 5), pts, '点数不足应返回原引用');
+  const empty = [];
+  assert.strictEqual(_test.samplePoints(empty, 3), empty, '空数组应返回原引用');
+  assert.strictEqual(_test.samplePoints(null, 3), null);
+});
+
+run('samplePoints 首尾保留且数量正确', () => {
+  const pts = mkEwLine(100); // ≈100km 直线
+  const out = _test.samplePoints(pts, 9);
+  assert.strictEqual(out.length, 9, '采样数量应等于请求数, 实际 ' + out.length);
+  assert.deepStrictEqual(out[0], pts[0], '首点必须精确');
+  assert.deepStrictEqual(out[out.length - 1], pts[99], '尾点必须精确');
+});
+
+run('samplePoints 中间点按里程均匀分布', () => {
+  const pts = mkEwLine(100); // 每点约 1km，总长 ≈ 100km
+  const out = _test.samplePoints(pts, 9); // 期望每 ~12.5km 一个
+  const mid = out[4]; // 第 5 个点（中间）
+  const midIndex = pts.indexOf(mid);
+  assert.ok(midIndex >= 42 && midIndex <= 58, '中间点应落在路线中段(索引40-60), 实际索引 ' + midIndex);
+});
+
+run('samplePoints 密度不均仍均匀覆盖（直道稀疏不丢中段）', () => {
+  // 模拟高德点密度不均：前 80 点挤在 20km（城市段，索引密），后 20 点覆盖 80km（直道，索引疏）。
+  // 总点 100 个。若按索引等距取 5 点，会全部落在城市段；按里程等距必须覆盖到直道。
+  const pts = [];
+  for (let i = 0; i < 80; i++) pts.push({ latitude: 30, longitude: 114 + i * 0.0025 });   // 80 点 × 0.28km ≈ 22.5km
+  for (let i = 0; i < 20; i++) pts.push({ latitude: 30, longitude: 114.2 + i * 0.005 });  // 20 点 × 0.55km ≈ 11km → 总长 ≈ 33.5km
+  const out = _test.samplePoints(pts, 5);
+  assert.strictEqual(out.length, 5);
+  const lastMid = out[3]; // 第 4 个点应已越过城市段进入直道
+  assert.ok(lastMid.longitude > 114.2, '第4个采样点应覆盖到直道段(经度>114.2), 实际 ' + lastMid.longitude.toFixed(4));
+});
+
 pending.push(run('main 目的地名太短快速返回', async () => {
   const r = await main({ origin: { latitude: 30, longitude: 120 }, destName: 'a' });
   assert.strictEqual(r.ok, false);

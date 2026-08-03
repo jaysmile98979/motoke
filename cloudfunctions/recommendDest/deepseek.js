@@ -3,6 +3,8 @@ const { httpPostJson } = require('./http.js');
 const { DEEPSEEK_KEY, DEEPSEEK_BASE, DEEPSEEK_MODEL } = require('./config.js');
 
 async function askJson(system, user) {
+  // 诊断日志：key 是否配置（脱敏）。云函数里 DeepSeek 失败时先看这行。
+  if (!DEEPSEEK_KEY) console.error('[deepseek] DEEPSEEK_KEY 未配置！请在云函数环境变量中设置');
   try {
     const res = await httpPostJson(
       `${DEEPSEEK_BASE}/chat/completions`,
@@ -13,15 +15,26 @@ async function askJson(system, user) {
           { role: 'user', content: user }
         ],
         response_format: { type: 'json_object' },
+        // 关闭思考模式（V4 默认 thinking=enabled），加快响应
+        thinking: { type: 'disabled' },
         temperature: 0.8,
-        max_tokens: 1200
+        // 6 条推荐中文 JSON，1800 在长理由时可能截断，提到 2500
+        max_tokens: 2500
       },
       { Authorization: `Bearer ${DEEPSEEK_KEY}` },
-      16000
+      25000
     );
     const content = res.choices && res.choices[0] && res.choices[0].message.content;
-    if (!content) return null;
-    return JSON.parse(content);
+    if (!content) {
+      console.error('[deepseek] 响应无 content，原始响应:', JSON.stringify(res).slice(0, 500));
+      return null;
+    }
+    try {
+      return JSON.parse(content);
+    } catch (e) {
+      console.error('[deepseek] JSON 解析失败:', e.message, '内容前500字符:', content.slice(0, 500));
+      return null;
+    }
   } catch (e) {
     console.error('[deepseek] 调用失败', e.message);
     return null;

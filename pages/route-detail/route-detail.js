@@ -105,6 +105,8 @@ Page({
   data: {
     loading: true,
     loadingText: '正在规划路线并寻找沿途美景…',
+    aiFallback: false,
+    aiFallbackReason: '',
     center: { latitude: 39.9, longitude: 116.4 },
     scale: 12,
     polyline: [],
@@ -169,7 +171,7 @@ Page({
         throw new Error('无可用路线');
       }
       this.routesRaw = res.routes;
-      this.setData({ routes: res.routes, loading: false });
+      this.setData({ routes: res.routes, aiFallback: !!res.aiFallback, aiFallbackReason: res.aiFallbackReason || '', loading: false });
       this.selectRoute(0);
     } catch (err) {
       console.error(err);

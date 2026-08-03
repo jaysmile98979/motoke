@@ -54,7 +54,9 @@ function filterAndGradeWaypoints(waypoints, routePoints, onrouteKm, detourMaxKm)
 
 // 里程自适应档位：根据路线总长（米）算走廊采样数、AI 沿途点上限、绕行阈值。
 // 短途<600km 保持现状(7/8/8/50)；中途 600~1500km 放大；长途>1500km 最大档。
-// 采样数按每 ~90km 一个点，封顶 40；短途固定 7。
+// 采样数按每 ~70km 一个点，封顶 20；短途固定 7。
+// 70km 一档：普通国道 1 小时车程，跨 1-2 个区县，采样点能跟上途经县密度，
+// 避免里程等距采样下中间段跨县太多仍漏县（原 90km 一档在山区/省界处会漏县）。
 // useGuide：是否调智谱联网攻略。短途<600km 调（搜目的地攻略有用）；
 // 中长途跳过——联网搜"目的地攻略"对跨省沿途无帮助，白占 6.5s 预算，省下时间全给 DeepSeek 正文。
 function planTier(distanceMeters) {
@@ -64,7 +66,7 @@ function planTier(distanceMeters) {
   if (km < 600) {
     return { corridorSamples: 7, waypointLimit: 8, onrouteKm: 8, detourMaxKm: 50, useGuide: true, coverEachCounty: true };
   }
-  const samples = Math.min(20, Math.max(8, Math.round(km / 90)));
+  const samples = Math.min(20, Math.max(8, Math.round(km / 70)));
   if (km < 1500) {
     return { corridorSamples: samples, waypointLimit: 12, onrouteKm: 15, detourMaxKm: 100, useGuide: false, coverEachCounty: true };
   }

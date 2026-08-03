@@ -39,6 +39,11 @@
       </view>
     </view>
 
+    <!-- AI 推荐暂不可用提示（aiFallback=true 时显示，不再静默降级） -->
+    <view class="ai-fallback card" wx:if="{{aiFallback}}">
+      <text class="ai-fallback-text">⚠️ AI 沿途推荐暂时不可用{{aiFallbackReason ? '（' + aiFallbackReason + '）' : ''}}，当前仅显示基础路线和加油站。</text>
+    </view>
+
     <!-- AI 路线点评 -->
     <view class="ai-comment card" wx:if="{{currentRoute.aiComment}}">
       <text class="ai-badge">AI 领航</text>

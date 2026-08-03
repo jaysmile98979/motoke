@@ -105,6 +105,20 @@
   color: var(--text);
 }
 
+/* AI 推荐暂不可用提示 */
+.ai-fallback {
+  background: #fdecea;
+  border: 2rpx solid #e53935;
+  border-radius: 16rpx;
+  padding: 20rpx 24rpx;
+  margin-bottom: 4rpx;
+}
+.ai-fallback-text {
+  font-size: 25rpx;
+  line-height: 1.6;
+  color: #c62828;
+}
+
 /* 禁摩区域提示 */
 .no-ride-warning {
   display: flex;
