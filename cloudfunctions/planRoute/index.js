@@ -5,6 +5,7 @@ const { geocode, driving, around, regeo } = require('./amap.js');
 const { askJson } = require('./deepseek.js');
 const { gatherGuide } = require('./search.js');
 const { filterAndGradeWaypoints, planTier, mapLimit } = require('./geo.js');
+const { checkNoRide } = require('./noRide.js');
 
 // 高德驾车策略：产出 3 条差异化路线。摩托不能上高速，默认都避开高速。
 // 3=不走高速；4=躲避拥堵且不走高速；6=不走高速且距离优先
@@ -21,9 +22,41 @@ function fmtDistance(m) {
   return m >= 1000 ? (m / 1000).toFixed(1) + ' 公里' : m + ' 米';
 }
 function fmtDuration(s) {
-  const h = Math.floor(s / 3600);
-  const min = Math.round((s % 3600) / 60);
+  const totalMin = Math.max(0, Math.round(Number(s || 0) / 60));
+  const h = Math.floor(totalMin / 60);
+  const min = totalMin % 60;
   return h > 0 ? `${h}小时${min}分` : `${min}分钟`;
+}
+
+function normalizeCoord(p) {
+  if (!p || typeof p !== 'object') return null;
+  const latitude = Number(p.latitude);
+  const longitude = Number(p.longitude);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+  if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return null;
+  return { latitude, longitude };
+}
+
+function normalizeDestName(v) {
+  return String(v || '').trim();
+}
+
+function isValidCoord(p) {
+  if (!p || typeof p !== 'object') return false;
+  if (p.latitude === '' || p.longitude === '' || p.latitude == null || p.longitude == null) return false;
+  const latitude = Number(p.latitude);
+  const longitude = Number(p.longitude);
+  return Number.isFinite(latitude) && Number.isFinite(longitude) &&
+    latitude >= -90 && latitude <= 90 && longitude >= -180 && longitude <= 180;
+}
+
+function normalizeEvent(event = {}) {
+  return {
+    origin: isValidCoord(event.origin) ? { latitude: Number(event.origin.latitude), longitude: Number(event.origin.longitude) } : null,
+    destName: normalizeDestName(event.destName),
+    destLoc: isValidCoord(event.destLoc) ? { latitude: Number(event.destLoc.latitude), longitude: Number(event.destLoc.longitude) } : null,
+    originCity: String(event.originCity || event.originName || '').trim()
+  };
 }
 
 // 沿路等距采样几个点，用来搜周边 POI（避免每个点都搜，控制调用量）
@@ -167,12 +200,12 @@ async function buildDestPackage(destName, originCity, cityCenter, corridor, budg
     const arr = dedupeByName(list).slice(0, limit);
     const out = await Promise.all(arr.map(async (a) => {
       const hint = a.city || destName;
-      let coord = await withTimeout(resolveCoord(a.name, hint, dropOnFail ? null : cityCenter), 9000, null);
+      let coord = await withTimeout(resolveCoord(a.name, hint, dropOnFail ? null : cityCenter), 5000, null);
       if (!coord) {
         if (dropOnFail) {
           // 沿途点：退到所属区县中心（真实坐标、在路线走廊内），不消失
           if (a.city) {
-            const c = await withTimeout(geocode(a.city), 9000, null);
+            const c = await withTimeout(geocode(a.city), 5000, null);
             if (c && c.latitude) coord = { latitude: c.latitude, longitude: c.longitude, approx: true };
           }
           if (!coord) return null;   // 连所属区县都编不出，才丢弃
@@ -233,15 +266,21 @@ async function gatherGasStations(route) {
   }));
 }
 
-exports.main = async (event) => {
-  const { origin, destName, destLoc } = event;
+async function main(event = {}) {
+  const normalized = normalizeEvent(event);
+  const origin = normalized.origin;
+  const destName = normalized.destName;
+  const destLoc = normalized.destLoc;
+  if (!origin) return { ok: false, msg: '起点坐标无效，请重新授权定位或重新选择起点' };
+  if (destName.length < 2 || destName.length > 60) return { ok: false, msg: '目的地名称需为 2-60 个字' };
+  if (event.destLoc && !destLoc) return { ok: false, msg: '目的地坐标无效，请重新选择目的地' };
   try {
     // 1. 目的地坐标
     let dest = destLoc;
-    if (!dest || !dest.latitude) dest = await withTimeout(geocode(destName), 6000, null);
+    if (!dest) dest = await withTimeout(geocode(destName), 6000, null);
     if (!dest) return { ok: false, msg: '无法识别目的地：' + destName };
 
-    const originCity = event.originCity || event.originName || '';
+    const originCity = normalized.originCity;
 
     // 2. 先算路线（多策略并行），走廊和 AI 推荐都要基于真实路线
     const planned = await Promise.all(STRATEGIES.map(async (s) => {
@@ -265,9 +304,12 @@ exports.main = async (event) => {
     const corridorMs = Math.min(14000, 6000 + tier.corridorSamples * 400);
     const corridor = await withTimeout(buildCorridor(rawRoutes[0].points, tier.corridorSamples), corridorMs, []);
 
+    // 3.5 禁摩区域检测：基于路线走廊的途经区县匹配禁摩城市
+    const noRideWarning = checkNoRide(corridor);
+
     // 4.【目的地级】AI 推荐包（喂真路走廊，限时）+【路线级】高德加油站（限时），并发
     const [destPkg, gasPerRoute] = await Promise.all([
-      withTimeout(buildDestPackage(destName, originCity, dest, corridor, 30000, tier), 32000, blankDestPackage()),
+      withTimeout(buildDestPackage(destName, originCity, dest, corridor, 30000, tier), 38000, blankDestPackage()),
       withTimeout(Promise.all(rawRoutes.map((r) => withTimeout(gatherGasStations(r), 4000, []))), 5000, rawRoutes.map(() => []))
     ]);
 
@@ -286,7 +328,8 @@ exports.main = async (event) => {
         aiComment: destPkg.comment || '',
         waypoints,             // 沿途经过型：AI推荐点(带理由) + 加油站
         experiences,           // 目的地体验型：景点/招牌体验/美食
-        events: asArray(destPkg.events) // 近期活动（目的地共用）
+        events: asArray(destPkg.events), // 近期活动（目的地共用）
+        noRideWarning: noRideWarning || undefined
       };
     });
 
@@ -295,4 +338,21 @@ exports.main = async (event) => {
     console.error('[planRoute] 出错', e);
     return { ok: false, msg: e.message };
   }
+}
+
+exports.main = main;
+exports._test = {
+  fmtDistance,
+  fmtDuration,
+  normalizeCoord,
+  normalizeDestName,
+  isValidCoord,
+  normalizeEvent,
+  samplePoints,
+  dedupeByName,
+  normKind,
+  asArray,
+  blankDestPackage,
+  withTimeout,
+  checkNoRide
 };

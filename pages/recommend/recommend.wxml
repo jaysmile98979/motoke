@@ -1,13 +1,44 @@
-<!-- pages/recommend/recommend.wxml —— 发现页：天气 + 位置智能推荐（功能2） -->
+<!-- pages/recommend/recommend.wxml —— 发现页：可选推荐中心 + 骑行范围 -->
 <view class="container">
+
+  <view class="center-card">
+    <view class="center-main">
+      <view class="center-info">
+        <view class="center-label">推荐中心</view>
+        <view class="center-name">{{centerDisplayName || '未选择地点'}}</view>
+        <view class="center-sub">
+          <text wx:if="{{centerIsCurrent}}">当前位置</text>
+          <text wx:else>地图选点</text>
+          <text> · {{radiusLabel || radiusKm + 'km'}}</text>
+        </view>
+      </view>
+      <view class="center-actions">
+        <view class="center-action" bindtap="onChooseCenter">选地点</view>
+        <view class="center-action muted" bindtap="onUseCurrent">当前位置</view>
+      </view>
+    </view>
+
+    <view class="radius-tabs">
+      <view
+        class="radius-tab {{radiusKm === item.value ? 'active' : ''}}"
+        wx:for="{{radiusOptions}}"
+        wx:key="value"
+        data-radius="{{item.value}}"
+        bindtap="onPickRadius"
+      >{{item.label}}</view>
+    </view>
+  </view>
 
   <!-- 天气卡片 -->
   <view class="weather-card" wx:if="{{weather}}">
     <view class="weather-main">
       <view class="weather-temp">{{weather.temp}}°</view>
       <view class="weather-info">
-        <view class="weather-city">{{cityName || '当前位置'}}</view>
-        <view class="weather-desc">{{weather.text}} · {{weather.windDir}}{{weather.windScale}}级</view>
+        <view class="weather-city">{{centerDisplayName || cityName || '推荐中心'}}</view>
+        <view class="weather-desc">
+          <text wx:if="{{cityName}}">{{cityName}} · </text>
+          <text>{{weather.text}} · {{weather.windDir}}{{weather.windScale}}级</text>
+        </view>
       </view>
     </view>
     <view class="weather-tip">{{ridingTip}}</view>
@@ -15,16 +46,16 @@
 
   <view class="section-title">
     <text class="title">为你推荐的骑行去处</text>
-    <text class="subtitle" bindtap="onRefresh">换一批</text>
+    <text class="subtitle" bindtap="onRefresh" wx:if="{{center}}">换一批</text>
   </view>
 
   <!-- 加载中 -->
   <view class="loading-wrap" wx:if="{{loading}}">
-    <text>正在结合天气为你挑选路线…</text>
+    <text>正在按 {{radiusLabel || radiusKm + 'km'}} 区间挑选路线…</text>
   </view>
 
   <!-- 推荐列表 -->
-  <block wx:if="{{!loading}}">
+  <block wx:if="{{!loading && center}}">
     <view class="rec-card" wx:for="{{recommends}}" wx:key="name" bindtap="onPickDest" data-index="{{index}}">
       <view class="rec-head">
         <text class="rec-name">{{item.name}}</text>
@@ -32,13 +63,19 @@
       </view>
       <view class="rec-reason">{{item.reason}}</view>
       <view class="rec-meta">
-        <text class="subtitle">约 {{item.distance}} · {{item.duration}}</text>
+        <text class="subtitle">约 {{item.distanceLabel || item.distance}} · {{item.duration}}</text>
       </view>
     </view>
   </block>
 
-  <view class="empty-wrap" wx:if="{{!loading && recommends.length === 0}}">
-    <text>暂时没拿到推荐，下拉刷新或点「换一批」重试</text>
+  <view class="empty-wrap" wx:if="{{!loading && !center}}">
+    <text>请选择一个推荐中心</text>
+    <text class="subtitle" style="margin-top:12rpx;">可以用当前位置，也可以在地图上选别的地方</text>
+  </view>
+
+  <view class="empty-wrap" wx:if="{{!loading && center && recommends.length === 0}}">
+    <text>{{radiusLabel || radiusKm + 'km'}} 区间内暂时没找到合适去处</text>
+    <text class="subtitle" style="margin-top:12rpx;">换个地点或放大范围试试</text>
   </view>
 
 </view>

@@ -29,8 +29,8 @@
   <!-- 编辑态 -->
   <block wx:else>
     <input class="td-edit-title" value="{{editTitle}}" bindinput="onTitleInput" placeholder="标题" />
-    <textarea class="td-edit-content" value="{{editContent}}" bindinput="onContentInput"
-      placeholder="正文" auto-height></textarea>
+    <textarea class="td-edit-content" value="{{editContent}}" bindinput="onContentInput" placeholder="正文" />
+
     <view class="td-actions">
       <button class="td-btn td-save" bindtap="saveEdit">保存</button>
       <button class="td-btn" bindtap="cancelEdit">取消</button>

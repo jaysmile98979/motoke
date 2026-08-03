@@ -5,7 +5,7 @@
     "include": []
   },
   "setting": {
-    "urlCheck": false,
+    "urlCheck": true,
     "es6": true,
     "enhance": true,
     "postcss": true,
@@ -48,7 +48,7 @@
     "disableSWC": true
   },
   "compileType": "miniprogram",
-  "libVersion": "3.4.0",
+  "libVersion": "3.4.10",
   "appid": "wx18a058d9ee985bcb",
   "projectname": "motorcycle-touring",
   "cloudfunctionRoot": "cloudfunctions/",

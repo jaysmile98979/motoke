@@ -30,7 +30,7 @@
       <view
         class="route-tab {{activeRoute === index ? 'active' : ''}}"
         wx:for="{{routes}}"
-        wx:key="tag"
+        wx:key="title"
         bindtap="onSwitchRoute"
         data-index="{{index}}"
       >
@@ -43,6 +43,12 @@
     <view class="ai-comment card" wx:if="{{currentRoute.aiComment}}">
       <text class="ai-badge">AI 领航</text>
       <text class="ai-text">{{currentRoute.aiComment}}</text>
+    </view>
+
+    <!-- 禁摩区域提示 -->
+    <view class="no-ride-warning card" wx:if="{{currentRoute.noRideWarning}}">
+      <text class="no-ride-icon">🛑</text>
+      <text class="no-ride-text">{{currentRoute.noRideWarning.tip}}</text>
     </view>
 
     <!-- 生成游记入口 -->

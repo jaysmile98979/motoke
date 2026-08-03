@@ -23,7 +23,7 @@ async function searchOne(query, opts = {}) {
         search_intent: false,                   // 直接搜，省一次意图识别
         count: opts.count || 10,
         search_recency_filter: opts.recency || 'noLimit',
-        content_size: 'small'
+        content_size: 'medium'
       },
       { Authorization: `Bearer ${ZHIPU_KEY}` },
       8000

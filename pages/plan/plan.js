@@ -4,6 +4,20 @@ const app = getApp();
 
 const HISTORY_KEY = 'dest_history';
 
+function readHistory() {
+  try {
+    const raw = wx.getStorageSync(HISTORY_KEY);
+    if (!Array.isArray(raw)) return [];
+    return raw.filter((x) => typeof x === 'string' && x.length > 0);
+  } catch (e) {
+    return [];
+  }
+}
+
+function writeHistory(list) {
+  try { wx.setStorageSync(HISTORY_KEY, list); } catch (e) { /* 存储失败不影响规划 */ }
+}
+
 Page({
   data: {
     originName: '',
@@ -16,11 +30,11 @@ Page({
 
   onLoad() {
     this.initOrigin();
-    this.setData({ history: wx.getStorageSync(HISTORY_KEY) || [] });
+    this.setData({ history: readHistory() });
   },
 
   onShow() {
-    this.setData({ history: wx.getStorageSync(HISTORY_KEY) || [] });
+    this.setData({ history: readHistory() });
   },
 
   async initOrigin() {
@@ -83,9 +97,11 @@ Page({
   },
 
   saveHistory(name) {
-    let list = wx.getStorageSync(HISTORY_KEY) || [];
-    list = [name, ...list.filter((x) => x !== name)].slice(0, 8);
-    wx.setStorageSync(HISTORY_KEY, list);
+    const text = String(name || '').trim();
+    if (!text || text === '[object Object]') return;
+    let list = readHistory();
+    list = [text, ...list.filter((x) => x !== text)].slice(0, 8);
+    writeHistory(list);
   },
 
   onPlan() {

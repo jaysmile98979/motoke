@@ -105,6 +105,28 @@
   color: var(--text);
 }
 
+/* 禁摩区域提示 */
+.no-ride-warning {
+  display: flex;
+  align-items: flex-start;
+  background: #fff8e1;
+  border: 2rpx solid #f9a825;
+  border-radius: 16rpx;
+  padding: 20rpx 24rpx;
+  margin-bottom: 4rpx;
+}
+.no-ride-icon {
+  font-size: 36rpx;
+  margin-right: 16rpx;
+  flex-shrink: 0;
+}
+.no-ride-text {
+  font-size: 26rpx;
+  line-height: 1.6;
+  color: #e65100;
+  flex: 1;
+}
+
 /* 沿途行程时间线 */
 .trip {
   margin-top: 8rpx;

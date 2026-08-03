@@ -4,6 +4,7 @@ cloudfunctions/*/node_modules/
 
 # 微信开发者工具本地私有配置（个人本地设置，不入库）
 project.private.config.json
+.claude/
 
 # 系统/编辑器
 .DS_Store

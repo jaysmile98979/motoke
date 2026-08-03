@@ -20,6 +20,7 @@ function writeSpotCache(kind, name, detail) {
 }
 // 弹层封面 emoji（无真实图片，用类型区分）
 const DETAIL_EMOJI = { scenery: '🏔️', food: '🍜', town: '🏘️', gas: '⛽' };
+const FAVORITE_LIMIT = 20;
 
 // 路线在地图上的配色
 const ROUTE_COLORS = ['#e94560', '#3a9e6e', '#3a7bd5'];
@@ -161,6 +162,9 @@ Page({
         destLoc: this.destLoc
       });
 
+      if (!res || res.ok === false) {
+        throw new Error((res && res.msg) || '规划失败');
+      }
       if (!res.routes || res.routes.length === 0) {
         throw new Error('无可用路线');
       }
@@ -172,7 +176,7 @@ Page({
       this.setData({ loading: false });
       wx.showModal({
         title: '规划失败',
-        content: '没能规划出路线，可能是目的地无法识别，换个说法再试试',
+        content: err.message || '没能规划出路线，可能是目的地无法识别，换个说法再试试',
         showCancel: false
       });
     }
@@ -265,6 +269,7 @@ Page({
       includePoints: route.points.filter((_, i) => i % 10 === 0).concat([route.points[0], last]),
       currentRoute: {
         aiComment: route.aiComment || '',
+        noRideWarning: route.noRideWarning || null,
         waypoints: waypointsView,
         experiences: experiencesView,
         events: route.events || [],
@@ -293,13 +298,19 @@ Page({
 
   // 收藏：存下当前路线的完整快照，点开时秒开、内容不变
   onFavorite() {
-    const route = this.routesRaw[this.data.activeRoute];
-    const list = wx.getStorageSync('favorites') || [];
-    if (list.some((x) => x.destName === this.destName && x.route && x.route.title === route.title)) {
+    const route = this.routesRaw && this.routesRaw[this.data.activeRoute];
+    if (!route) {
+      wx.showToast({ title: '路线还没加载完成', icon: 'none' });
+      return;
+    }
+    let list = [];
+    try { list = wx.getStorageSync('favorites') || []; } catch (e) { list = []; }
+    if (!Array.isArray(list)) list = [];
+    if (list.some((x) => x && x.destName === this.destName && x.route && x.route.title === route.title)) {
       wx.showToast({ title: '已在收藏中', icon: 'none' });
       return;
     }
-    list.unshift({
+    const next = [{
       id: Date.now(),
       destName: this.destName,
       originName: this.originName || '',
@@ -311,14 +322,22 @@ Page({
       // 完整快照
       origin: this.origin,
       route
-    });
-    wx.setStorageSync('favorites', list);
-    wx.showToast({ title: '已收藏', icon: 'success' });
+    }].concat(list).slice(0, FAVORITE_LIMIT);
+    try {
+      wx.setStorageSync('favorites', next);
+      wx.showToast({ title: '已收藏', icon: 'success' });
+    } catch (e) {
+      wx.showModal({
+        title: '收藏失败',
+        content: '本地收藏空间不足，请先删除一些旧收藏后再试。',
+        showCancel: false
+      });
+    }
   },
 
   // 从当前路线生成游记
   onWriteTravelogue() {
-    const route = this.routesRaw[this.data.activeRoute];
+    const route = this.routesRaw && this.routesRaw[this.data.activeRoute];
     if (!route) return;
     app.globalData.travelogueSource = {
       destName: this.destName,

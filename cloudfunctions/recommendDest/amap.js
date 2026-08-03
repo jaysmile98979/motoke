@@ -49,6 +49,49 @@ async function geocode(address, city) {
   return null;
 }
 
+function parsePoi(p) {
+  if (!p || !p.location) return null;
+  const [lng, lat] = String(p.location).split(',').map(Number);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  return {
+    id: p.id || '',
+    name: p.name || '',
+    type: p.type || '',
+    address: p.address || (p.pname || '') + (p.cityname || '') + (p.adname || ''),
+    pname: p.pname || '',
+    cityname: p.cityname || '',
+    adname: p.adname || '',
+    latitude: lat,
+    longitude: lng
+  };
+}
+
+// 周边 POI 搜索：用于发现页候选池，返回真实地点坐标。
+async function aroundPois(loc, opts = {}) {
+  const radius = Math.max(1000, Math.min(50000, Number(opts.radius || 20000)));
+  const keywords = opts.keywords ? `&keywords=${encodeURIComponent(opts.keywords)}` : '';
+  const types = opts.types ? `&types=${encodeURIComponent(opts.types)}` : '';
+  const offset = Math.max(1, Math.min(25, Number(opts.offset || 20)));
+  const page = Math.max(1, Number(opts.page || 1));
+  const url = `${BASE}/place/around?key=${AMAP_KEY}&location=${loc.longitude},${loc.latitude}` +
+    `${keywords}${types}&radius=${radius}&sortrule=weight&offset=${offset}&page=${page}&extensions=base`;
+  const res = await httpGet(url, opts.timeoutMs || 5000);
+  if (res.status !== '1' || !Array.isArray(res.pois)) return [];
+  return res.pois.map(parsePoi).filter(Boolean);
+}
+
+// 城市 POI 搜索：大区间时补候选，再用代码按推荐中心区间硬过滤。
+async function textPois(city, keywords, opts = {}) {
+  if (!city || !keywords) return [];
+  const offset = Math.max(1, Math.min(25, Number(opts.offset || 20)));
+  const page = Math.max(1, Number(opts.page || 1));
+  const url = `${BASE}/place/text?key=${AMAP_KEY}&keywords=${encodeURIComponent(keywords)}` +
+    `&city=${encodeURIComponent(city)}&citylimit=false&offset=${offset}&page=${page}&extensions=base`;
+  const res = await httpGet(url, opts.timeoutMs || 5000);
+  if (res.status !== '1' || !Array.isArray(res.pois)) return [];
+  return res.pois.map(parsePoi).filter(Boolean);
+}
+
 // 直线距离估算（供推荐卡片显示大概里程，不占路径规划额度）
 function roughDistance(a, b) {
   const R = 6371;
@@ -61,4 +104,4 @@ function roughDistance(a, b) {
   return km;
 }
 
-module.exports = { regeo, weather, geocode, roughDistance };
+module.exports = { regeo, weather, geocode, aroundPois, textPois, roughDistance };

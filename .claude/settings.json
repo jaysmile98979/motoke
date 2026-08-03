@@ -1,7 +1,13 @@
 {
   "permissions": {
     "allow": [
-      "Bash(./node.exe cli.js auto-preview --project \"d:/yingyongkaifa/motorcycle-touring\" --port 10754)"
+      "Bash(./node.exe cli.js auto-preview --project \"d:/yingyongkaifa/motorcycle-touring\" --port 10754)",
+      "Bash(node cloudfunctions/planRoute/test/geo.test.js)",
+      "Bash(node --check cloudfunctions/planRoute/index.js)",
+      "Bash(node cloudfunctions/getShareDetail/test/share.test.js)",
+      "Bash(node --check pages/travelogue-detail/travelogue-detail.js)",
+      "Bash(./node.exe cli.js auto-preview --project \"d:/yingyongkaifa/motorcycle-touring\" --port 33207)",
+      "Bash(./node.exe cli.js auto-preview --project \"d:/yingyongkaifa/motorcycle-touring\" --port 26527)"
     ]
   }
 }
