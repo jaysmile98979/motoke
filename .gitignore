@@ -15,3 +15,6 @@ Thumbs.db
 *.tmp
 .idea/
 .vscode/
+
+# 本地工具配置（含敏感命令，禁止入库）
+reasonix.toml
